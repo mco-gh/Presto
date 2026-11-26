@@ -1,4 +1,4 @@
-"""Run Presto Player on the desktop against a pretend Spotify account and save
+"""Run Presto on the desktop against a pretend Spotify account and save
 screenshots of each screen to sim/out/. Needs Pillow:
 
     python3 -m pip install pillow

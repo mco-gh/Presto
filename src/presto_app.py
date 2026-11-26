@@ -1,4 +1,4 @@
-# Presto Player: a Spotify library and remote for the Pimoroni Presto.
+# Presto: a Spotify library and remote for the Pimoroni Presto.
 # Copy src/ to the Presto (tools/deploy.sh does it) and run this file.
 # "tools/deploy.sh --autostart" also makes it start whenever the Presto boots.
 import time
@@ -24,7 +24,7 @@ def splash(msg, sub=""):
     display.triangle(W // 2 - 18, 122, W // 2 - 18, 178, W // 2 + 30, 150)
     display.set_pen(display.create_pen(245, 245, 245))
     display.set_thickness(3)
-    title = "Presto Player"
+    title = "Presto"
     display.text(title, (W - display.measure_text(title, 1.1)) // 2, 262, scale=1.1)
     display.set_thickness(2)
     display.set_pen(display.create_pen(167, 167, 167))

@@ -1,4 +1,4 @@
-# Presto Player: browse your Spotify Liked Songs and playlists on a Pimoroni
+# Presto: browse your Spotify Liked Songs and playlists on a Pimoroni
 # Presto and control whatever device Spotify is playing on.
 #
 # Screens

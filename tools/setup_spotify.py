@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Presto Player setup: sign in to Spotify once and write src/secrets.py.
+"""Presto setup: sign in to Spotify once and write src/secrets.py.
 
 Run this on your computer (not the Presto). It reads everything private from
 environment variables, so nothing secret ever has to be typed into a file
@@ -94,9 +94,9 @@ def wait_for_code(redirect_uri, state):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            msg = ("Presto Player is signed in. You can close this tab and go back to the terminal."
+            msg = ("Presto is signed in. You can close this tab and go back to the terminal."
                    if ok else "Sign-in didn't work: %s" % result.get("error", "state mismatch"))
-            self.wfile.write(("<!doctype html><title>Presto Player</title>"
+            self.wfile.write(("<!doctype html><title>Presto</title>"
                               "<body style='font:20px system-ui;padding:3em'>%s</body>" % msg).encode())
             threading.Thread(target=self.server.shutdown, daemon=True).start()
 
@@ -117,7 +117,7 @@ def pick_device(token):
         print("Couldn't list devices (%d); skipping default device." % e.code)
         return "", ""
     if not devices:
-        print("No Spotify devices are online right now. That's fine: Presto Player will")
+        print("No Spotify devices are online right now. That's fine: the app will")
         print("use whichever device is active, and you can pick one on its Devices tab.")
         return "", ""
     print("\nSpotify devices online now:")
@@ -172,7 +172,7 @@ def main():
     with open(OUT, "w") as f:
         f.write("\n".join(lines))
     os.chmod(OUT, 0o600)
-    print("\nWrote %s. Copy src/ to the Presto (see README) and run Presto Player." % os.path.relpath(OUT))
+    print("\nWrote %s. Copy src/ to the Presto (see README) and run presto_app.py." % os.path.relpath(OUT))
 
 
 if __name__ == "__main__":

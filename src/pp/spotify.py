@@ -1,6 +1,6 @@
 # A small Spotify Web API client for MicroPython.
 #
-# Only what Presto Player needs: your Liked Songs, your playlists, devices and
+# Only what Presto needs: your Liked Songs, your playlists, devices and
 # the player (Spotify Connect). Written against the API as it stands after
 # Spotify's February 2026 changes (playlist tracks moved to /playlists/{id}/items).
 

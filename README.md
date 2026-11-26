@@ -1,4 +1,4 @@
-# Presto Player
+# Presto
 
 A Spotify library and remote for the [Pimoroni Presto](https://shop.pimoroni.com/products/presto).
 
@@ -19,7 +19,7 @@ Browse your **Liked Songs** and **playlists** on the Presto's 4" touchscreen and
 - **Now playing**: full-screen cover art. Tap it for the controls: play/pause, previous/next, a seek bar (tap anywhere on it), shuffle, repeat (off → all → one), volume −/+, and an LED on/off switch. The controls hide after a few seconds; tap the art to bring them back. Swipe left/right to skip, and swipe down (or tap the chevron) to go back to the library.
 - Drag lists to scroll, and pull down at the top to refresh.
 
-If nothing is playing anywhere, Presto Player wakes your default device (picked during setup), or failing that the first one online.
+If nothing is playing anywhere, the app wakes your default device (picked during setup), or failing that the first one online.
 
 ## What you need
 
@@ -59,9 +59,9 @@ Plug the Presto in over USB-C and run:
 tools/deploy.sh
 ```
 
-This copies `src/pp/`, `src/presto_player.py` and `src/secrets.py` to the Presto. To make Presto Player start every time the Presto powers on, use `tools/deploy.sh --autostart`; it replaces the Presto's `main.py` and saves the old one as `main_launcher.py`.
+This copies `src/pp/`, `src/presto_app.py` and `src/secrets.py` to the Presto. To make the app start every time the Presto powers on, use `tools/deploy.sh --autostart`; it replaces the Presto's `main.py` and saves the old one as `main_launcher.py`.
 
-**With Thonny instead:** upload the `pp` folder, `presto_player.py` and `secrets.py` from `src/` to the Presto's root, then open `presto_player.py` and click Run.
+**With Thonny instead:** upload the `pp` folder, `presto_app.py` and `secrets.py` from `src/` to the Presto's root, then open `presto_app.py` and click Run.
 
 ## Good to know
 
