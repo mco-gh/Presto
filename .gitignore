@@ -1,0 +1,10 @@
+# Private: written by tools/setup_spotify.py
+src/secrets.py
+src/tokens.json
+tokens.json
+.env
+__pycache__/
+*.pyc
+.venv/
+sim/out/
+.DS_Store
