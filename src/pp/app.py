@@ -38,6 +38,8 @@ POLL_LIBRARY_MS = 8000
 POLL_BACKOFF_MS = 15000
 CONTROLS_HIDE_MS = 12000
 TOAST_MS = 3500
+IDLE_MS = 800          # background network work waits this long after a touch
+GC_EVERY_MS = 10000    # tidy memory while idle, not mid-swipe
 THUMB_CACHE_BYTES = 1500000
 
 TABS = (("liked", "Liked"), ("playlists", "Playlists"), ("devices", "Devices"))
@@ -133,6 +135,9 @@ class App:
         self.swipe = 0
         self.last_tick = 0
         self.last_frame = 0
+        self.last_touch = 0
+        self.last_gc = 0
+        self.actions = []           # queued Spotify commands: (fn, args, undo, key)
 
         self.dirty0 = True          # redraw layer 0 completely
         self.dirty_mini = False     # redraw just the mini player on layer 0
@@ -152,12 +157,20 @@ class App:
         events = self.gesture.update(bool(self.touch.state), self.touch.x, self.touch.y, now)
         for ev in events:
             self.handle(ev, now)
+        if events or self.gesture.down:
+            self.last_touch = now
 
+        # Never block on the network while a finger is down or the list is
+        # still gliding. Queued commands go first (the screen already shows
+        # their result); everything else waits until you've stopped touching.
         if not self.gesture.down:
             if self.velocity:
                 self.coast(now)
             elif not (self.dirty0 or self.dirty1 or self.dirty_mini):
-                self.background(now)
+                if self.actions:
+                    self.run_action()
+                else:
+                    self.background(now)
         self.last_frame = now
 
         self.timers(now)
@@ -186,8 +199,10 @@ class App:
 
     def background(self, now):
         """Do at most one slow (network) job, then go back to the touch loop."""
+        idle = ticks_diff(now, self.last_touch)
         pager = self.pager()
-        if pager and pager.wants_load():
+        # a list you just opened loads straight away; the rest waits for a pause
+        if pager and pager.wants_load() and (not pager.loaded or idle >= IDLE_MS // 2):
             try:
                 pager.load()
             except SpotifyError as e:
@@ -197,8 +212,16 @@ class App:
             self.dirty0 = True
             return
 
+        if idle < IDLE_MS:
+            return
+
         if ticks_diff(now, self.next_poll) >= 0:
             self.poll()
+            return
+
+        if idle > 2 * IDLE_MS and ticks_diff(now, self.last_gc) >= GC_EVERY_MS:
+            self.last_gc = now
+            collect()
             return
 
         track = self.state and self.state["track"]
@@ -284,17 +307,33 @@ class App:
 
     # ------------------------------------------------------------ Spotify actions
 
-    def do(self, fn, *args):
-        """Run a player command, recovering from "no active device"."""
+    def do(self, fn, args=(), undo=None, key=None):
+        """Queue a player command. The caller has already updated the screen
+        (optimistically); the network call runs on the next loop pass, after
+        that change has been drawn, so a tap never waits on Spotify to show.
+        `undo` puts the screen back if the command fails. A command with the
+        same `key` as one still waiting replaces it (e.g. rapid volume taps)."""
+        if key:
+            self.actions = [a for a in self.actions if a[3] != key]
+        self.actions.append((fn, args, undo, key))
+
+    def run_action(self):
+        fn, args, undo, key = self.actions.pop(0)
+        ok = self._send(fn, args)
+        if not ok and undo:
+            undo()
+            self.dirty0 = self.dirty1 = self.dirty_mini = True
+        self.soon(900 if ok else 300)
+
+    def _send(self, fn, args):
+        """Run one command, recovering from "no active device"."""
         try:
             fn(*args)
-            self.soon()
             return True
         except SpotifyError as e:
             if e.status == 404 and self.pick_device():
                 try:
                     fn(*args)
-                    self.soon()
                     return True
                 except SpotifyError as e2:
                     e = e2
@@ -303,6 +342,7 @@ class App:
                     return False
             self.show_toast(self.describe(e))
             if e.status == 404:
+                self.actions = []
                 self.go_tab("devices")
         except OSError:
             self.show_toast("Couldn't reach Spotify")
@@ -353,20 +393,20 @@ class App:
         # Send a window of Liked Songs so next/previous keep working.
         start = max(0, i - 20)
         uris = [t["uri"] for t in items[start:start + 100]]
-        if self.do(lambda: self.sp.play(uris=uris, offset={"position": i - start})):
-            self.after_play(items[i])
+        self.after_play(items[i])
+        self.do(self.sp.play, (None, uris, {"position": i - start}), key="play")
 
     def play_playlist(self, shuffle=False, track=None):
         pl = self.playlist
         if not pl:
             return
-        if shuffle and not self.do(self.sp.shuffle, True):
-            return
-        offset = {"uri": track["uri"]} if track else None
-        if self.do(lambda: self.sp.play(context_uri=pl["uri"], offset=offset)):
-            if shuffle and self.state:
+        if shuffle:
+            if self.state:
                 self.state["shuffle"] = True
-            self.after_play(track)
+            self.do(self.sp.shuffle, (True,), key="shuffle")
+        offset = {"uri": track["uri"]} if track else None
+        self.after_play(track)
+        self.do(self.sp.play, (pl["uri"], None, offset), key="play")
 
     def after_play(self, track):
         if track and self.state is not None:
@@ -380,33 +420,37 @@ class App:
 
     def toggle_play(self):
         st = self.state
+        self.dirty1 = self.dirty_mini = True
         if not st:
             self.do(self.sp.resume)
             return
-        if st["playing"]:
-            st["progress"] = self.progress()
-            if self.do(self.sp.pause):
-                st["playing"] = False
-        else:
-            if self.do(self.sp.resume):
-                st["playing"] = True
-                st["at"] = ticks_ms()
-        self.dirty1 = True
-        self.dirty_mini = True
+
+        def flip():
+            if st["playing"]:
+                st["progress"] = self.progress()
+            st["playing"] = not st["playing"]
+            st["at"] = ticks_ms()
+
+        flip()
+        self.do(self.sp.resume if st["playing"] else self.sp.pause, undo=flip, key="playpause")
 
     def skip(self, forward):
-        if self.do(self.sp.next if forward else self.sp.previous):
-            self.soon(500)
+        st = self.state
+        if st:
+            st["progress"] = 0
+            st["at"] = ticks_ms()
+            self.dirty1 = self.dirty_mini = True
+        self.do(self.sp.next if forward else self.sp.previous)
 
     def seek(self, frac):
         st = self.state
         if not st or not st["track"]:
             return
         ms = int(max(0.0, min(1.0, frac)) * st["track"]["ms"])
-        if self.do(self.sp.seek, ms):
-            st["progress"] = ms
-            st["at"] = ticks_ms()
+        st["progress"] = ms
+        st["at"] = ticks_ms()
         self.dirty1 = True
+        self.do(self.sp.seek, (ms,), key="seek")
 
     def change_volume(self, delta):
         st = self.state
@@ -416,25 +460,34 @@ class App:
         if dev["volume"] is None or not dev["can_volume"]:
             self.show_toast("This device doesn't allow volume control.")
             return
-        vol = max(0, min(100, dev["volume"] + delta))
-        if self.do(self.sp.volume, vol):
-            dev["volume"] = vol
+        dev["volume"] = max(0, min(100, dev["volume"] + delta))
         self.dirty1 = True
+        self.do(self.sp.volume, (dev["volume"],), key="volume")
 
     def toggle_shuffle(self):
         st = self.state
-        if st and self.do(self.sp.shuffle, not st["shuffle"]):
+        if not st:
+            return
+
+        def flip():
             st["shuffle"] = not st["shuffle"]
+
+        flip()
         self.dirty1 = True
+        self.do(self.sp.shuffle, (st["shuffle"],), undo=flip, key="shuffle")
 
     def cycle_repeat(self):
         st = self.state
         if not st:
             return
-        mode = {"off": "context", "context": "track"}.get(st["repeat"], "off")
-        if self.do(self.sp.repeat, mode):
-            st["repeat"] = mode
+        before = st["repeat"]
+        st["repeat"] = {"off": "context", "context": "track"}.get(before, "off")
         self.dirty1 = True
+
+        def undo():
+            st["repeat"] = before
+
+        self.do(self.sp.repeat, (st["repeat"],), undo=undo, key="repeat")
 
     def toggle_leds(self):
         self.leds = not self.leds
@@ -445,11 +498,18 @@ class App:
         self.dirty1 = True
 
     def use_device(self, dv):
-        if self.do(self.sp.transfer, dv["id"], True):
-            for other in self.lists["devices"].items:
-                other["active"] = other["id"] == dv["id"]
-            self.show_toast("Playing on " + ascii(dv["name"]))
-            self.dirty0 = True
+        items = self.lists["devices"].items
+        before = [o["active"] for o in items]
+        for other in items:
+            other["active"] = other["id"] == dv["id"]
+        self.dirty0 = True
+        self.show_toast("Moving playback to " + ascii(dv["name"]))
+
+        def undo():
+            for o, was in zip(items, before):
+                o["active"] = was
+
+        self.do(self.sp.transfer, (dv["id"], True), undo=undo, key="transfer")
 
     def progress(self):
         st = self.state
@@ -672,7 +732,6 @@ class App:
             self.draw_toast()
         self.dirty0 = self.dirty1 = self.dirty_mini = False
         self.presto.update()
-        collect()
 
     def text(self, s, x, y, scale, pen, thickness=2):
         d = self.d

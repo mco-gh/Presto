@@ -67,6 +67,7 @@ This copies `src/pp/`, `src/presto_app.py` and `src/secrets.py` to the Presto. T
 
 - **Playlists you don't own:** since February 2026 Spotify's API only lists the songs in playlists you own or collaborate on. Other playlists (ones you follow, or Spotify's own, like Discover Weekly) still appear and still play; the Presto just can't show their track list.
 - **Refreshing:** the Presto checks what's playing every 4 seconds on the now-playing screen and every 8 seconds elsewhere, and right after you press anything.
+- **Responsiveness:** a tap changes the screen straight away and the command goes to Spotify just after; if Spotify refuses it, the screen switches back and says why. Background work (album art, thumbnails, checking what's playing) only happens once you've stopped touching the screen. If anything still feels slow, run the app from Thonny: Spotify calls slower than 0.4 s are printed in its console.
 - **Text:** the Presto's built-in font is ASCII-only, so accented letters are shown plain (Beyoncé → Beyonce) and other scripts are left out.
 - **Sign-in trouble:** if the Presto says Spotify sign-in failed, run `tools/setup_spotify.py` again and redeploy.
 
@@ -78,6 +79,7 @@ The app is plain MicroPython in `src/pp/`:
 |---|---|
 | `app.py` | screens, touch handling, drawing |
 | `spotify.py` | a small Spotify Web API client (token refresh, library, player) |
+| `http.py` | HTTPS with kept-alive connections (one TLS handshake per server, not per request) |
 | `gesture.py` | taps, drags and flings from raw touch samples |
 | `icons.py` | player icons drawn from shapes, so there are no image files |
 | `text.py` | ASCII folding, "..." truncation, m:ss |

@@ -14,40 +14,25 @@ from pp.text import ascii, clock  # noqa: E402
 
 class Resp:
     def __init__(self, status, body=None):
-        self.status_code = status
+        self.status = status
         self.content = json.dumps(body).encode() if body is not None else b""
 
-    def json(self):
-        return json.loads(self.content)
 
-    def close(self):
-        pass
-
-
-class FakeRequests:
+class FakeTransport:
+    """Stands in for pp.http.Pool: request() -> (status, body bytes)."""
     def __init__(self):
         self.sent = []
         self.replies = []
 
-    def _reply(self):
-        return self.replies.pop(0) if self.replies else Resp(204)
-
-    def post(self, url, data=None, headers=None):
-        self.sent.append(("POST", url, data))
-        return self._reply()
-
-    def request(self, method, url, data=None, headers=None):
-        self.sent.append((method, url, data, dict(headers or {})))
-        return self._reply()
-
-    def get(self, url):
-        self.sent.append(("GET", url))
-        return self._reply()
+    def request(self, method, url, body=None, headers=None):
+        self.sent.append((method, url, body, dict(headers or {})))
+        r = self.replies.pop(0) if self.replies else Resp(204)
+        return r.status, r.content
 
 
 def client(tmp=None):
-    fake = FakeRequests()
-    S.requests = fake
+    fake = FakeTransport()
+    S.transport = fake
     fake.replies.append(Resp(200, {"access_token": "AT", "expires_in": 3600}))
     sp = S.Spotify("cid", "secret", "RT", token_file=tmp)
     return sp, fake
@@ -60,7 +45,8 @@ class SpotifyTests(unittest.TestCase):
                                                      "is_active": True, "volume_percent": 30}]}))
         devs = sp.devices()
         self.assertEqual(devs[0]["name"], "Kitchen")
-        method, url, body = fake.sent[0]
+        method, url, body, _ = fake.sent[0]
+        self.assertEqual(url, S.TOKEN_URL)
         self.assertIn("grant_type=refresh_token", body)
         self.assertIn("refresh_token=RT", body)
         self.assertEqual(fake.sent[1][3]["Authorization"], "Bearer AT")
@@ -70,7 +56,7 @@ class SpotifyTests(unittest.TestCase):
         fake.replies.append(Resp(204))
         sp.pause()
         method, url, data, headers = fake.sent[-1]
-        self.assertEqual((method, data), ("PUT", "{}"))   # urequests needs it for Content-Length
+        self.assertEqual((method, data), ("PUT", "{}"))
 
     def test_commands_target_device(self):
         sp, fake = client()
@@ -126,8 +112,8 @@ class SpotifyTests(unittest.TestCase):
     def test_rotated_refresh_token_is_saved(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "tokens.json")
-            fake = FakeRequests()
-            S.requests = fake
+            fake = FakeTransport()
+            S.transport = fake
             fake.replies.append(Resp(200, {"access_token": "AT", "expires_in": 3600, "refresh_token": "RT2"}))
             sp = S.Spotify("cid", "secret", "RT", token_file=path)
             sp.refresh()

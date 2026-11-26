@@ -4,7 +4,17 @@
 # the player (Spotify Connect). Written against the API as it stands after
 # Spotify's February 2026 changes (playlist tracks moved to /playlists/{id}/items).
 
-from pp.compat import json, requests, collect, ticks_ms, ticks_diff
+from pp.compat import json, collect, ticks_ms, ticks_diff
+
+transport = None   # set to pp.http.Pool() on first use; tests swap in a fake
+
+
+def _transport():
+    global transport
+    if transport is None:
+        from pp.http import Pool
+        transport = Pool()
+    return transport
 
 API = "https://api.spotify.com/v1"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
@@ -165,14 +175,12 @@ class Spotify:
             "client_id": self.client_id,
             "client_secret": self.client_secret,
         })
-        r = requests.post(TOKEN_URL, data=body,
-                          headers={"Content-Type": "application/x-www-form-urlencoded"})
+        status, content = _transport().request(
+            "POST", TOKEN_URL, body, {"Content-Type": "application/x-www-form-urlencoded"})
         try:
-            data = r.json()
+            data = json.loads(content)
         except ValueError:
             data = {}
-        status = r.status_code
-        r.close()
         if status != 200 or "access_token" not in data:
             raise SpotifyError(status, data.get("error_description") or data.get("error") or "Sign-in failed",
                                data.get("error"))
@@ -197,18 +205,17 @@ class Spotify:
         headers = {"Authorization": "Bearer " + self._token()}
         data = None
         if method in ("PUT", "POST"):
-            # urequests only sends Content-Length for a non-empty body, and
-            # Spotify answers 411 without one, so "{}" stands in for no body.
             data = json.dumps(body if body is not None else {})
             headers["Content-Type"] = "application/json"
-        r = requests.request(method, url, data=data, headers=headers)
-        status = r.status_code
+        t0 = ticks_ms()
+        status, content = _transport().request(method, url, data, headers)
+        dt = ticks_diff(ticks_ms(), t0)
+        if dt > 400:   # shows in Thonny's console: where any lag comes from
+            print("slow Spotify call: %s %s %d ms" % (method, path, dt))
         if status == 401 and _retry:
-            r.close()
             self.access_token = None
             return self.request(method, path, params, body, False, False)
-        content = r.content
-        r.close()
+        big = len(content) > 20000
         result = None
         if content:
             try:
@@ -216,7 +223,8 @@ class Spotify:
             except ValueError:
                 result = None
         content = None
-        collect()
+        if big:
+            collect()
         if status >= 400:
             err = (result or {}).get("error") if isinstance(result, dict) else None
             if isinstance(err, dict):
@@ -225,10 +233,7 @@ class Spotify:
         return result
 
     def get_bytes(self, url):
-        r = requests.get(url)
-        status = r.status_code
-        data = r.content
-        r.close()
+        status, data = _transport().request("GET", url)
         if status != 200:
             raise SpotifyError(status, "Image download failed")
         return data

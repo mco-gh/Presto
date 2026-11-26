@@ -22,14 +22,6 @@ except ImportError:
     import json
 
 try:
-    import urequests as requests
-except ImportError:
-    try:
-        import requests
-    except ImportError:  # the simulator injects its own
-        requests = None
-
-try:
     import gc
 
     def collect():

@@ -29,9 +29,16 @@ class Sim:
         self.app = App(self.presto, self.sp, jpegdec)
 
     def settle(self, steps=120):
-        """Let background loading (lists, thumbnails, art) finish."""
-        for _ in range(steps):
+        """Let queued commands and background loading (lists, thumbnails,
+        art) finish. Background work waits until touches have been idle for
+        a moment, so this lets real time pass too."""
+        from pp.app import IDLE_MS
+        from pp.compat import ticks_ms
+        start = ticks_ms()
+        n = 0
+        while n < steps or ticks_ms() - start < IDLE_MS + 300:
             self.app.step()
+            n += 1
         self.app.next_poll += 10 ** 9   # no surprise polls mid-script
 
     def tap(self, x, y, settle=True):
@@ -138,7 +145,7 @@ def main():
     assert s.app.screen != "now", s.app.screen
 
     # no device anywhere -> toast
-    s.sp.play = lambda **k: (_ for _ in ()).throw(__import__("pp.spotify").spotify.SpotifyError(404, "No active device found", "NO_ACTIVE_DEVICE"))
+    s.sp.play = lambda *a, **k: (_ for _ in ()).throw(__import__("pp.spotify").spotify.SpotifyError(404, "No active device found", "NO_ACTIVE_DEVICE"))
     s.sp.devices = lambda: []
     s.tap(30, 32)  # Liked tab
     s.tap(240, 64 + 40)
