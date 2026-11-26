@@ -25,7 +25,7 @@ If nothing is playing anywhere, the app wakes your default device (picked during
 
 - A Pimoroni Presto with its standard MicroPython firmware.
 - **Spotify Premium.** Spotify only lets Premium accounts control playback through its API, and since February 2026 Development Mode apps (which is what you'll make below) need a Premium owner too.
-- Python 3 on your computer, plus `mpremote` (`pip install mpremote`) or Thonny to copy files to the Presto.
+- Python 3 on your computer, plus `mpremote` (`brew install mpremote`, or `pipx install mpremote`) or Thonny to copy files to the Presto.
 
 ## Setup
 

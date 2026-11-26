@@ -1,6 +1,6 @@
 #!/bin/bash
 # Copy the Presto app to a Pimoroni Presto plugged in over USB, using mpremote
-# (pip install mpremote). Run tools/setup_spotify.py first.
+# (brew install mpremote). Run tools/setup_spotify.py first.
 #
 #   tools/deploy.sh              copy the app; run presto_app.py from Thonny
 #   tools/deploy.sh --autostart  also write a main.py that starts it at boot
@@ -12,7 +12,7 @@ if [ ! -f secrets.py ]; then
   echo "src/secrets.py is missing: run tools/setup_spotify.py first." >&2
   exit 1
 fi
-command -v mpremote >/dev/null || { echo "Install mpremote first: pip install mpremote" >&2; exit 1; }
+command -v mpremote >/dev/null || { echo "Install mpremote first: brew install mpremote" >&2; exit 1; }
 
 mpremote mkdir :pp 2>/dev/null || true
 mpremote cp pp/*.py :pp/
