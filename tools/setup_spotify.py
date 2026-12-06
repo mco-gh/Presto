@@ -16,8 +16,9 @@ Optional:
 
 It opens your browser to Spotify's sign-in page, catches the redirect on
 127.0.0.1, swaps the code for a refresh token, lets you pick a default
-playback device, and writes src/secrets.py (which .gitignore keeps out of git).
-Copy that file to the Presto along with the rest of src/.
+playback device, and writes src/secrets.py (which .gitignore keeps out of git),
+keeping anything tools/setup_clock.py already put there. Copy that file to the
+Presto along with the rest of src/ (tools/deploy.sh).
 
 Only the Python standard library is used.
 """
@@ -34,6 +35,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
+import presto_config
+
 SCOPES = " ".join([
     "user-read-playback-state",
     "user-modify-playback-state",
@@ -43,8 +46,6 @@ SCOPES = " ".join([
     "playlist-read-collaborative",
 ])
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "src", "secrets.py")
 
 
 def need(name):
@@ -159,21 +160,23 @@ def main():
 
     device_id, device_name = pick_device(tokens["access_token"])
 
-    lines = [
-        "# Written by tools/setup_spotify.py. Private: keep this file out of git.",
-        "WIFI_SSID = %r" % ssid,
-        "WIFI_PASSWORD = %r" % wifi_password,
-        "SPOTIFY_CLIENT_ID = %r" % client_id,
-        "SPOTIFY_CLIENT_SECRET = %r" % client_secret,
-        "SPOTIFY_REFRESH_TOKEN = %r" % tokens["refresh_token"],
-        "SPOTIFY_DEVICE_ID = %r  # %s" % (device_id, device_name or "none: use the active device"),
-        "",
-    ]
-    with open(OUT, "w") as f:
-        f.write("\n".join(lines))
-    os.chmod(OUT, 0o600)
-    print("\nWrote %s. Copy src/ to the Presto (see README) and run presto_app.py." % os.path.relpath(OUT))
-
+    rule, zone_name = presto_config.detect_timezone()
+    existing = presto_config.read_secrets()
+    updates = {
+        "WIFI_SSID": ssid,
+        "WIFI_PASSWORD": wifi_password,
+        "SPOTIFY_CLIENT_ID": client_id,
+        "SPOTIFY_CLIENT_SECRET": client_secret,
+        "SPOTIFY_REFRESH_TOKEN": tokens["refresh_token"],
+        "SPOTIFY_DEVICE_ID": device_id,
+        "TIMEZONE": rule,                 # for the clock app
+        "TIMEZONE_NAME": zone_name,
+    }
+    if "CLOCK_24H" not in existing:
+        updates["CLOCK_24H"] = presto_config.prefers_24h()
+    out = presto_config.write_secrets(updates)
+    print("\nWrote %s (Spotify sign-in, Wi-Fi, time zone %s)." % (os.path.relpath(out), zone_name))
+    print("Copy it to the Presto with tools/deploy.sh (see README).")
 
 if __name__ == "__main__":
     main()

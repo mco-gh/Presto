@@ -1,0 +1,121 @@
+"""Run Presto Clock on the desktop and save screenshots to sim/out/clock-*.png.
+
+    python3 sim/clock_run.py
+
+Drives the real clock code (src/pp/clock.py) with a fixed time in London
+and scripted touches, checking brightness, face and 12/24h changes.
+"""
+import calendar
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "src"))
+sys.path.insert(0, HERE)
+
+from fakes import Presto  # noqa: E402
+from pp.clock import ClockApp  # noqa: E402
+from pp.compat import sleep_ms  # noqa: E402
+from pp.tz import Zone  # noqa: E402
+
+OUT = os.path.join(HERE, "out")
+
+
+class Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def main():
+    presto = Presto()
+    clock = Clock(calendar.timegm((2027, 7, 3, 9, 9, 36)))     # 10:09:36 BST, a Saturday
+    synced = []
+    settings = os.path.join(tempfile.mkdtemp(), "clock_settings.json")
+    app = ClockApp(presto, Zone("GMT0BST,M3.5.0/1,M10.5.0"), clock, lambda: synced.append(1),
+                   settings_file=settings, zone_label="London")
+    t = presto.touch
+
+    def steps(n=3):
+        for _ in range(n):
+            app.step()
+
+    def tap(x, y):
+        t.x, t.y, t.state = x, y, True
+        app.step()
+        t.state = False
+        steps()
+
+    def drag(x0, y0, x1, y1, n=10):
+        t.x, t.y, t.state = x0, y0, True
+        app.step()
+        for i in range(1, n + 1):
+            t.x, t.y = x0 + (x1 - x0) * i // n, y0 + (y1 - y0) * i // n
+            sleep_ms(5)
+            app.step()
+        sleep_ms(120)
+        app.step()
+        t.state = False
+        app.step()
+
+    def shot(name):
+        path = os.path.join(OUT, "clock-%s.png" % name)
+        presto.save(path)
+        print("saved", os.path.relpath(path))
+
+    steps()
+    assert synced, "should sync from NTP once idle"
+    shot("1-analog")
+
+    tap(240, 200)
+    assert app.panel
+    shot("2-settings")
+    tap(SLIDER := 96 + int(288 * 0.35), 350)
+    assert abs(presto.backlight - 0.37) < 0.03, presto.backlight
+    tap(180, 428)                     # Digital
+    assert app.settings["face"] == "digital"
+    shot("3-settings-digital")
+    tap(240, 100)                     # tap the face: sheet closes
+    assert not app.panel
+    clock.t += 1
+    steps()
+    shot("4-digital-12h")
+
+    drag(240, 380, 240, 120)          # drag up: brighter, gauge shows
+    assert presto.backlight > 0.9, presto.backlight
+    assert app.gauge_until
+    shot("5-brightness-gauge")
+
+    tap(240, 200)
+    tap(400, 428)                     # 24h
+    assert app.settings["h24"]
+    tap(240, 100)
+    clock.t = calendar.timegm((2027, 12, 31, 22, 58, 20))  # winter: GMT
+    steps()
+    shot("6-digital-24h-winter")
+
+    drag(400, 200, 80, 210)           # swipe left: analog again
+    assert app.settings["face"] == "analog", app.settings
+    steps()
+    sleep_ms(900)
+    steps()
+    import json
+    with open(settings) as f:
+        saved = json.load(f)
+    assert saved["face"] == "analog" and saved["h24"] and saved["brightness"] > 0.9, saved
+
+    # a Presto whose clock was never set, before NTP answers
+    presto2 = Presto()
+    fresh = ClockApp(presto2, Zone("UTC0"), Clock(calendar.timegm((2021, 1, 1, 0, 0, 5))), None,
+                     settings_file=os.path.join(tempfile.mkdtemp(), "s.json"))
+    fresh.step()
+    presto2.save(os.path.join(OUT, "clock-7-unsynced.png"))
+    print("saved sim/out/clock-7-unsynced.png")
+    print("all clock checks passed")
+
+
+if __name__ == "__main__":
+    main()

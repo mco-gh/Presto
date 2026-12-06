@@ -127,6 +127,7 @@ class Presto:
         self.wifi = Wifi()
         self.frames = 0
         self.leds = True
+        self.backlight = 1.0
 
     def connect(self):
         pass
@@ -136,6 +137,9 @@ class Presto:
 
     def set_led_rgb(self, i, r, g, b):
         pass
+
+    def set_backlight(self, b):
+        self.backlight = b
 
     def update(self):
         self.frames += 1

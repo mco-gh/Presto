@@ -1,6 +1,11 @@
 # Presto
 
-A Spotify library and remote for the [Pimoroni Presto](https://shop.pimoroni.com/products/presto).
+Two apps for the [Pimoroni Presto](https://shop.pimoroni.com/products/presto):
+
+- **[Spotify](#spotify)**: a library and remote for Spotify (`presto_app.py`).
+- **[Clock](#clock)**: a clock that sets itself from network time and handles daylight saving on its own (`clock_app.py`).
+
+## Spotify
 
 Browse your **Liked Songs** and **playlists** on the Presto's 4" touchscreen and tap one to play it. The music plays on whatever Spotify device you already use (phone, computer, speaker, TV); the Presto controls it through Spotify Connect. The now-playing screen shows full-screen album art, and the Presto's backlight LEDs pick up its colours.
 
@@ -8,9 +13,9 @@ Browse your **Liked Songs** and **playlists** on the Presto's 4" touchscreen and
 |---|---|---|---|---|
 | ![](docs/liked.png) | ![](docs/playlist.png) | ![](docs/devices.png) | ![](docs/now-playing.png) | ![](docs/art.png) |
 
-*(Screenshots are from the desktop simulator, with a made-up library.)*
+*(Screenshots here are from the desktop simulator, with a made-up library.)*
 
-## What it does
+### What it does
 
 - **Liked**: your Liked Songs, newest first. Tap a song to play it, and next/previous carry on through the list.
 - **Playlists**: your playlists. Tap one to see its songs; tap a song to play the playlist from there, or use ▶ / shuffle in the header.
@@ -21,13 +26,28 @@ Browse your **Liked Songs** and **playlists** on the Presto's 4" touchscreen and
 
 If nothing is playing anywhere, the app wakes your default device (picked during setup), or failing that the first one online.
 
+## Clock
+
+| Analog | Digital | Settings | Brightness |
+|---|---|---|---|
+| ![](docs/clock-analog.png) | ![](docs/clock-digital.png) | ![](docs/clock-settings.png) | ![](docs/clock-brightness.png) |
+
+- **Always right.** The clock sets itself from network time (NTP) when it starts and every 6 hours after, so it never drifts. It knows your time zone's daylight-saving rule (copied from your computer during setup), so it moves between summer and winter time by itself, offline, with nothing to adjust.
+- **Two faces.** Analog, with tapered hands and a coral seconds hand; or Digital, with big slanted seven-segment numerals, the date, and a bar that fills over each minute. Swipe left or right to switch.
+- **Brightness by touch.** Drag up or down anywhere on the screen to brighten or dim it; a gauge shows the level while you drag.
+- **Settings.** Tap the screen for a sheet with a brightness slider, Analog/Digital and 12h/24h. Tap the clock face (or wait a few seconds) to close it.
+
+Your choices (brightness, face, 12/24h) are saved on the Presto and kept across restarts.
+
 ## What you need
 
 - A Pimoroni Presto with its standard MicroPython firmware.
-- **Spotify Premium.** Spotify only lets Premium accounts control playback through its API, and since February 2026 Development Mode apps (which is what you'll make below) need a Premium owner too.
+- For the Spotify app, **Spotify Premium.** Spotify only lets Premium accounts control playback through its API, and since February 2026 Development Mode apps (which is what you'll make below) need a Premium owner too.
 - Python 3 on your computer, plus `mpremote` (`brew install mpremote`, or `pipx install mpremote`) or Thonny to copy files to the Presto.
 
 ## Setup
+
+The clock only needs [step 2b](#2b-clock-settings-on-your-computer) and [step 3](#3-copy-it-to-the-presto).
 
 ### 1. Make a Spotify app
 
@@ -35,7 +55,7 @@ If nothing is playing anywhere, the app wakes your default device (picked during
 2. Any name and description will do. Under **Redirect URIs** add `http://127.0.0.1:8888/callback`, and tick **Web API**.
 3. Open the app's **Settings** and note its **Client ID** and **Client secret**.
 
-### 2. Sign in (on your computer)
+### 2. Sign in to Spotify (on your computer)
 
 Your Spotify and Wi-Fi details come from environment variables, so they never go into a tracked file:
 
@@ -51,17 +71,31 @@ It opens Spotify's sign-in page in your browser. Once you approve, it asks which
 
 (If you used a different Redirect URI in step 1, also set `SPOTIFY_REDIRECT_URI` to it. It has to be on `127.0.0.1`.)
 
+This also saves your time zone for the clock, so you can skip step 2b.
+
+### 2b. Clock settings (on your computer)
+
+For the clock on its own, you only need Wi-Fi details:
+
+```bash
+export WIFI_SSID="Your network"
+export WIFI_PASSWORD="..."
+python3 tools/setup_clock.py
+```
+
+It uses your computer's time zone and 12/24-hour setting. To pick others, set `PRESTO_TIMEZONE` (e.g. `America/New_York`) or `PRESTO_CLOCK_24H=1` first. It adds to `src/secrets.py` without touching any Spotify settings already there.
+
 ### 3. Copy it to the Presto
 
 Plug the Presto in over USB-C and run:
 
 ```bash
-tools/deploy.sh
+tools/deploy.sh --autostart clock
 ```
 
-This copies `src/pp/`, `src/presto_app.py` and `src/secrets.py` to the Presto. To make the app start every time the Presto powers on, use `tools/deploy.sh --autostart`; it replaces the Presto's `main.py` and saves the old one as `main_launcher.py`.
+This copies `src/pp/`, both apps and `src/secrets.py` to the Presto, and makes the clock start every time the Presto powers on. Use `--autostart` (or `--autostart spotify`) to start the Spotify app instead, or leave `--autostart` off to start nothing automatically. `--autostart` replaces the Presto's `main.py`, and the first time it saves the old one as `main_launcher.py`.
 
-**With Thonny instead:** upload the `pp` folder, `presto_app.py` and `secrets.py` from `src/` to the Presto's root, then open `presto_app.py` and click Run.
+**With Thonny instead:** upload the `pp` folder, `presto_app.py`, `clock_app.py` and `secrets.py` from `src/` to the Presto's root, then open the app you want and click Run.
 
 ## Good to know
 
@@ -70,14 +104,18 @@ This copies `src/pp/`, `src/presto_app.py` and `src/secrets.py` to the Presto. T
 - **Responsiveness:** a tap changes the screen straight away and the command goes to Spotify just after; if Spotify refuses it, the screen switches back and says why. Background work (album art, thumbnails, checking what's playing) only happens once you've stopped touching the screen. If anything still feels slow, run the app from Thonny: Spotify calls slower than 0.4 s are printed in its console.
 - **Text:** the Presto's built-in font is ASCII-only, so accented letters are shown plain (Beyoncé → Beyonce) and other scripts are left out.
 - **Sign-in trouble:** if the Presto says Spotify sign-in failed, run `tools/setup_spotify.py` again and redeploy.
+- **Clock says "Setting the time...":** it hasn't reached network time yet (Wi-Fi or NTP); it keeps retrying every 30 seconds. Once set, the Presto's clock keeps running even if Wi-Fi drops.
+- **Daylight-saving rules:** if your government ever changes them, update your computer, then run `tools/setup_clock.py` again and redeploy.
 
 ## Development
 
-The app is plain MicroPython in `src/pp/`:
+Both apps are plain MicroPython in `src/pp/`:
 
 | File | What's in it |
 |---|---|
-| `app.py` | screens, touch handling, drawing |
+| `app.py` | Spotify: screens, touch handling, drawing |
+| `clock.py` | Clock: faces, brightness and settings, NTP resync |
+| `tz.py` | local time from UTC with a POSIX TZ rule (daylight saving included) |
 | `spotify.py` | a small Spotify Web API client (token refresh, library, player) |
 | `http.py` | HTTPS with kept-alive connections (one TLS handshake per server, not per request) |
 | `gesture.py` | taps, drags and flings from raw touch samples |
@@ -87,9 +125,10 @@ The app is plain MicroPython in `src/pp/`:
 You can work on it without a Presto:
 
 ```bash
-python3 -m unittest discover tests     # client, text and gesture tests
+python3 -m unittest discover tests     # client, HTTP, gesture, and time-zone tests
 python3 -m pip install pillow
-python3 sim/run.py                     # runs the real app against a fake account, saves sim/out/*.png
+python3 sim/run.py                     # Spotify app against a fake account, saves sim/out/*.png
+python3 sim/clock_run.py               # the clock at a fixed time, saves sim/out/clock-*.png
 ```
 
 The simulator draws with Pillow and approximates the Presto's Hershey "sans" font with Helvetica, so text widths are close but not exact.
