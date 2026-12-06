@@ -109,7 +109,22 @@ class SpotifyTests(unittest.TestCase):
         self.assertEqual(S.playlist({"uri": "u", "id": "i", "items": {"total": 5}})["count"], 5)
         self.assertEqual(S.playlist({"uri": "u", "id": "i", "tracks": {"total": 7}})["count"], 7)
 
+    def test_rotated_refresh_token_not_written_by_default(self):
+        # firmware v2.0.0 freezes on flash writes (pimoroni/presto#121)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "tokens.json")
+            fake = FakeTransport()
+            S.transport = fake
+            fake.replies.append(Resp(200, {"access_token": "AT", "expires_in": 3600, "refresh_token": "RT2"}))
+            sp = S.Spotify("cid", "secret", "RT", token_file=path)
+            sp.refresh()
+            self.assertEqual(sp.refresh_token, "RT2")       # used for this session
+            self.assertFalse(os.path.exists(path))
+
     def test_rotated_refresh_token_is_saved(self):
+        from pp import compat
+        compat.CAN_WRITE_FLASH = True
+        self.addCleanup(setattr, compat, "CAN_WRITE_FLASH", False)
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "tokens.json")
             fake = FakeTransport()

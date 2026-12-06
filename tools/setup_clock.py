@@ -13,7 +13,12 @@ Optional:
                       POSIX rule like "GMT0BST,M3.5.0/1,M10.5.0"). Default:
                       this computer's own time zone.
     PRESTO_CLOCK_24H  1 for a 24-hour clock, 0 for 12-hour. Default: this
-                      computer's setting. (Also switchable on the Presto.)
+                      computer's setting.
+    PRESTO_CLOCK_FACE analog or digital. Default: analog.
+    PRESTO_CLOCK_BRIGHTNESS  10-100 (percent). Default: 70.
+
+All three can also be changed on the Presto; those changes last until it
+restarts, and these are what it starts with.
 
 The time zone is stored as its daylight-saving rule, so the Presto switches
 between summer and winter time by itself. If you've already run
@@ -38,13 +43,26 @@ def main():
     except (OSError, ValueError) as e:
         sys.exit("Couldn't work out the time zone (%s). Set PRESTO_TIMEZONE, e.g. Europe/London." % e)
     h24 = presto_config.prefers_24h()
-    out = presto_config.write_secrets({
+    updates = {
         "WIFI_SSID": ssid,
         "WIFI_PASSWORD": password,
         "TIMEZONE": rule,
         "TIMEZONE_NAME": name,
         "CLOCK_24H": h24,
-    })
+    }
+    face = os.environ.get("PRESTO_CLOCK_FACE", "").strip().lower()
+    if face:
+        if face not in ("analog", "digital"):
+            sys.exit("PRESTO_CLOCK_FACE must be analog or digital.")
+        updates["CLOCK_FACE"] = face
+    bright = os.environ.get("PRESTO_CLOCK_BRIGHTNESS", "").strip().rstrip("%")
+    if bright:
+        try:
+            pct = float(bright)
+        except ValueError:
+            sys.exit("PRESTO_CLOCK_BRIGHTNESS must be a number from 10 to 100.")
+        updates["CLOCK_BRIGHTNESS"] = round(max(10.0, min(100.0, pct)) / 100.0, 2)
+    out = presto_config.write_secrets(updates)
     print("Wi-Fi: %s%s" % (ssid, "" if os.environ.get("WIFI_SSID") else " (already saved)"))
     print("Time zone: %s (rule %s), %s clock." % (name, rule, "24-hour" if h24 else "12-hour"))
     print("Wrote %s. Copy it to the Presto with: tools/deploy.sh --autostart clock" % os.path.relpath(out))

@@ -44,5 +44,9 @@ def sync():
     ntptime.settime()
 
 
+# Power-on settings come from secrets.py (tools/setup_clock.py). Changes made
+# on the screen last until the Presto restarts; see pp/compat.CAN_WRITE_FLASH.
 ClockApp(presto, zone, time.time, sync, zone_label=label,
-         h24=getattr(secrets, "CLOCK_24H", False)).run()
+         h24=getattr(secrets, "CLOCK_24H", False),
+         brightness=getattr(secrets, "CLOCK_BRIGHTNESS", 0.7),
+         face=getattr(secrets, "CLOCK_FACE", "analog")).run()

@@ -9,7 +9,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRETS = os.path.join(ROOT, "src", "secrets.py")
 ZONEINFO_DIRS = ("/var/db/timezone/zoneinfo", "/usr/share/zoneinfo")
 
-ORDER = ["WIFI_SSID", "WIFI_PASSWORD", "TIMEZONE", "TIMEZONE_NAME", "CLOCK_24H",
+ORDER = ["WIFI_SSID", "WIFI_PASSWORD", "TIMEZONE", "TIMEZONE_NAME", "CLOCK_24H", "CLOCK_FACE",
+         "CLOCK_BRIGHTNESS",
          "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "SPOTIFY_REFRESH_TOKEN", "SPOTIFY_DEVICE_ID"]
 
 

@@ -4,6 +4,7 @@
 # the player (Spotify Connect). Written against the API as it stands after
 # Spotify's February 2026 changes (playlist tracks moved to /playlists/{id}/items).
 
+from pp import compat
 from pp.compat import json, collect, ticks_ms, ticks_diff
 
 transport = None   # set to pp.http.Pool() on first use; tests swap in a fake
@@ -160,7 +161,10 @@ class Spotify:
             pass
 
     def _save_refresh_token(self):
-        if not self.token_file:
+        # Spotify rarely sends a new refresh token for this kind of sign-in;
+        # if it does, it's used until the next restart. Saving it to flash
+        # waits for fixed firmware (see compat.CAN_WRITE_FLASH).
+        if not self.token_file or not compat.CAN_WRITE_FLASH:
             return
         try:
             with open(self.token_file, "w") as f:

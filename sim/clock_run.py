@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "src"))
 sys.path.insert(0, HERE)
 
 from fakes import Presto  # noqa: E402
+from pp import compat  # noqa: E402
 from pp.clock import ClockApp  # noqa: E402
 from pp.compat import sleep_ms  # noqa: E402
 from pp.tz import Zone  # noqa: E402
@@ -31,6 +32,7 @@ class Clock:
 
 
 def main():
+    compat.CAN_WRITE_FLASH = True     # exercise saving here; the device default is off
     presto = Presto()
     clock = Clock(calendar.timegm((2027, 7, 3, 9, 9, 36)))     # 10:09:36 BST, a Saturday
     synced = []
@@ -106,6 +108,17 @@ def main():
     with open(settings) as f:
         saved = json.load(f)
     assert saved["face"] == "analog" and saved["h24"] and saved["brightness"] > 0.9, saved
+
+    # with saving off (the device default), nothing is written
+    compat.CAN_WRITE_FLASH = False
+    os.remove(settings)
+    tap(240, 200)
+    tap(240, 350)
+    steps()
+    sleep_ms(900)
+    steps()
+    assert not os.path.exists(settings), "must not write flash by default"
+    compat.CAN_WRITE_FLASH = True
 
     # a Presto whose clock was never set, before NTP answers
     presto2 = Presto()

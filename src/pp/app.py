@@ -16,7 +16,7 @@
 # transparent, so "black" text is drawn as (10, 10, 10).
 
 from pp import icons
-from pp.compat import ticks_ms, ticks_diff, sleep_ms, collect
+from pp.compat import ticks_ms, ticks_diff, sleep_ms, collect, report
 from pp.gesture import Gesture
 from pp.spotify import SpotifyError, image_for
 from pp.text import ascii, fit, clock
@@ -149,7 +149,14 @@ class App:
 
     def run(self):
         while True:
-            self.step()
+            try:
+                self.step()
+            except Exception as e:   # keep going; say what went wrong
+                print("app error:")
+                report(e)
+                self.show_toast("Something went wrong; see the console.")
+                self.dirty0 = self.dirty1 = True
+                sleep_ms(500)
 
     def step(self):
         now = ticks_ms()

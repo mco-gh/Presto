@@ -29,3 +29,20 @@ try:
 except ImportError:
     def collect():
         pass
+
+
+# Writing files on the Presto can freeze it: firmware v2.0.0 hangs on any
+# flash write while the display is running (pimoroni/presto#121, fix in
+# pimoroni/presto#122, not yet released). So the apps don't write files while
+# they run. Set this to True once you're on firmware with that fix.
+CAN_WRITE_FLASH = False
+
+
+def report(e):
+    """Print an exception with its traceback (MicroPython or CPython)."""
+    try:
+        import sys
+        sys.print_exception(e)
+    except AttributeError:
+        import traceback
+        traceback.print_exception(e)

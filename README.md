@@ -37,7 +37,7 @@ If nothing is playing anywhere, the app wakes your default device (picked during
 - **Brightness by touch.** Drag up or down anywhere on the screen to brighten or dim it; a gauge shows the level while you drag.
 - **Settings.** Tap the screen for a sheet with a brightness slider, Analog/Digital and 12h/24h. Tap the clock face (or wait a few seconds) to close it.
 
-Your choices (brightness, face, 12/24h) are saved on the Presto and kept across restarts.
+Changes you make on the screen last until the Presto restarts; it powers on with the brightness, face and 12/24h from setup (see [step 2b](#2b-clock-settings-on-your-computer)). It can't save them on the Presto yet: see [Firmware v2.0.0 and saving](#firmware-v200-and-saving).
 
 ## What you need
 
@@ -91,7 +91,7 @@ python3 tools/setup_clock.py
 
 To change networks later, run either setup script with the new `WIFI_SSID`/`WIFI_PASSWORD` and redeploy; both apps pick it up.
 
-It uses your computer's time zone and 12/24-hour setting. To pick others, set `PRESTO_TIMEZONE` (e.g. `America/New_York`) or `PRESTO_CLOCK_24H=1` first. It adds to `src/secrets.py` without touching any Spotify settings already there.
+It uses your computer's time zone and 12/24-hour setting. To pick others, set `PRESTO_TIMEZONE` (e.g. `America/New_York`) or `PRESTO_CLOCK_24H=1` first. `PRESTO_CLOCK_FACE=digital` and `PRESTO_CLOCK_BRIGHTNESS=40` (percent) set how it looks when it powers on. It adds to `src/secrets.py` without touching any Spotify settings already there.
 
 ### 3. Copy it to the Presto
 
@@ -113,6 +113,8 @@ This copies `src/pp/`, both apps and `src/secrets.py` to the Presto, and makes t
 - **Text:** the Presto's built-in font is ASCII-only, so accented letters are shown plain (Beyoncé → Beyonce) and other scripts are left out.
 - **Sign-in trouble:** if the Presto says Spotify sign-in failed, run `tools/setup_spotify.py` again and redeploy.
 - **Clock says "Setting the time...":** it hasn't reached network time yet (Wi-Fi or NTP); it keeps retrying every 30 seconds. Once set, the Presto's clock keeps running even if Wi-Fi drops.
+- <a id="firmware-v200-and-saving"></a>**Firmware v2.0.0 and saving:** Pimoroni's Presto firmware v2.0.0 freezes whenever a program writes a file while the screen is running ([pimoroni/presto#121](https://github.com/pimoroni/presto/issues/121); a fix, [#122](https://github.com/pimoroni/presto/pull/122), isn't released yet). So neither app writes files on the Presto: the clock keeps on-screen changes until it restarts, and the Spotify app keeps any renewed sign-in token in memory. Once a fixed firmware is out, set `CAN_WRITE_FLASH = True` in `src/pp/compat.py` and redeploy to save them again.
+- **If an app hits an error,** it prints the details to the console (visible when run from Thonny) and keeps going, rather than freezing.
 - **Daylight-saving rules:** if your government ever changes them, update your computer, then run `tools/setup_clock.py` again and redeploy.
 
 ## Development

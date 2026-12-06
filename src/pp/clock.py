@@ -16,7 +16,8 @@
 
 import math
 
-from pp.compat import json, ticks_ms, ticks_diff, sleep_ms, collect
+from pp import compat
+from pp.compat import json, ticks_ms, ticks_diff, sleep_ms, report
 from pp.gesture import Gesture
 from pp.tz import gmtime
 
@@ -52,7 +53,7 @@ def _lerp(a, b, t):
 
 class ClockApp:
     def __init__(self, presto, zone, clock, sync=None, settings_file=SETTINGS_FILE, zone_label="",
-                 h24=False):
+                 h24=False, brightness=0.7, face="analog"):
         """clock() -> UTC seconds; sync() sets the clock from NTP (raises on failure)."""
         self.presto = presto
         self.d = presto.display
@@ -76,7 +77,8 @@ class ClockApp:
         self.CLEAR = d.create_pen(0, 0, 0)
         d.set_font("sans")
 
-        self.settings = {"brightness": 0.7, "face": "analog", "h24": bool(h24)}
+        self.settings = {"brightness": max(MIN_BRIGHT, min(1.0, float(brightness))),
+                         "face": "digital" if face == "digital" else "analog", "h24": bool(h24)}
         self.load_settings()
         self.apply_brightness()
 
@@ -106,6 +108,9 @@ class ClockApp:
             pass
 
     def save_settings(self):
+        # Kept in memory for now; see compat.CAN_WRITE_FLASH for why.
+        if not compat.CAN_WRITE_FLASH:
+            return
         try:
             with open(self.settings_file, "w") as f:
                 json.dump(self.settings, f)
@@ -147,7 +152,13 @@ class ClockApp:
 
     def run(self):
         while True:
-            self.step()
+            try:
+                self.step()
+            except Exception as e:   # keep the clock running; say what went wrong
+                print("clock error:")
+                report(e)
+                self.dirty0 = self.dirty1 = True
+                sleep_ms(500)
 
     def step(self):
         now = ticks_ms()
