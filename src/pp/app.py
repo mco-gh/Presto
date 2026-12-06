@@ -587,7 +587,7 @@ class App:
         elif kind == "drag":
             if self.pressed_row is not None:
                 self.pressed_row = None
-            if pager and LIST_TOP <= self.gesture.y0 < LIST_BOTTOM:
+            if ev[1] and pager and LIST_TOP <= self.gesture.y0 < LIST_BOTTOM:
                 self.scroll_by(pager, -ev[1])
         elif kind == "release":
             self.pressed_row = None

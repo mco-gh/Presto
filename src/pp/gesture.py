@@ -14,6 +14,7 @@ class Gesture:
         self.x0 = self.y0 = 0
         self.x = self.y = 0
         self.t0 = 0
+        self.last_x = 0
         self.last_y = 0
         self.last_t = 0
         self.velocity = 0.0   # px per ms, positive = finger moving down
@@ -21,7 +22,8 @@ class Gesture:
     def update(self, pressed, x, y, now):
         """Returns a list of events:
         ("press", x, y), ("tap", x, y), ("long", x, y),
-        ("drag", dy) with dy = pixels moved since the last sample,
+        ("drag", dy) whenever the finger moves, with dy = vertical pixels
+        moved since the last sample (the current x/y are on the Gesture),
         ("release", velocity, dx, dy) at the end of a drag, with the
         drag's total dx/dy."""
         ev = []
@@ -39,6 +41,7 @@ class Gesture:
             self.x, self.y = x, y
             if not self.dragging and (abs(y - self.y0) > SLOP or abs(x - self.x0) > SLOP):
                 self.dragging = True
+                self.last_x = self.x0
                 self.last_y = self.y0
             if self.dragging:
                 dy = y - self.last_y
@@ -46,8 +49,10 @@ class Gesture:
                 if dt > 0:
                     # smoothed so one jittery sample doesn't fling the list
                     self.velocity = 0.6 * (dy / dt) + 0.4 * self.velocity
-                if dy:
+                # sideways moves count too (sliders), not just up/down
+                if dy or x != self.last_x:
                     ev.append(("drag", dy))
+                self.last_x = x
                 self.last_y = y
                 self.last_t = now
             elif not self.long_fired and now - self.t0 >= LONG_MS:

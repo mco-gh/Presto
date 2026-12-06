@@ -35,6 +35,12 @@ SHEET_TOP = 300
 SLIDER_Y = 350
 SLIDER_X0, SLIDER_X1 = 96, 384
 SEG_Y = 428
+GAUGE_RECT = (410, 44, 44, 380)       # x, y, w, h of the brightness gauge
+PANEL_RECT = (0, SHEET_TOP, W, H - SHEET_TOP)
+# the background glow: few, unevenly spaced bands (closer near the centre,
+# where the colour changes fastest) keep drawing it quick
+GLOW_RADII = (340, 300, 265, 235, 210, 188, 168, 150, 133, 117, 102, 88, 75, 63,
+              52, 42, 33, 25, 18, 12, 7)
 
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July",
@@ -87,8 +93,12 @@ class ClockApp:
         self.panel = False
         self.panel_at = 0
         self.gauge_until = 0
-        self.dirty0 = True
-        self.dirty1 = True
+        self.dirty0 = True          # redraw layer 0 (background, dial)
+        self.dirty1 = True          # redraw all of layer 1 and push the whole screen
+        self.dirty_panel = False    # redraw/push just the settings sheet
+        self.dirty_gauge = False    # redraw/push just the brightness gauge
+        self.tick_due = False       # the second changed (waits while a finger is down)
+        self.pressed = None         # segment under the finger: (group, index)
         self.last_sec = None
         self.synced = self.clock_looks_set()
         self.next_sync = 0
@@ -121,8 +131,11 @@ class ClockApp:
         b = max(MIN_BRIGHT, min(1.0, b))
         if abs(b - self.settings["brightness"]) >= 0.004:
             self.settings["brightness"] = b
-            self.apply_brightness()
-            self.dirty1 = True
+            self.apply_brightness()     # instant: the backlight is the real feedback
+            if self.panel:
+                self.dirty_panel = True
+            if self.gauge_until:
+                self.dirty_gauge = True
 
     def apply_brightness(self):
         self.presto.set_backlight(self.settings["brightness"])
@@ -179,13 +192,17 @@ class ClockApp:
         sec = int(self.clock())
         if sec != self.last_sec:
             self.last_sec = sec
-            self.dirty1 = True
+            self.tick_due = True
 
-        if self.dirty0 or self.dirty1:
+        # The once-a-second full redraw waits while a finger is down, so a
+        # drag on the slider or gauge only ever pays for its own small area.
+        if self.dirty0 or self.dirty1 or (self.tick_due and not self.gesture.down):
             self.render(sec)
+        elif self.dirty_panel or self.dirty_gauge:
+            self.render_parts()
         elif not self.gesture.down:
             self.maybe_sync(now)
-            sleep_ms(15)
+            sleep_ms(10)
 
     # ------------------------------------------------------------ touch
 
@@ -199,7 +216,15 @@ class ClockApp:
                 if abs(ev[2] - SLIDER_Y) <= 30 and SLIDER_X0 - 30 <= ev[1] <= SLIDER_X1 + 30:
                     self.mode = "slider"
                     self.slide_to(ev[1])
+                else:
+                    seg = self.segment_at(ev[1], ev[2])
+                    if seg:
+                        self.pressed = seg      # light it up under the finger now
+                        self.dirty_panel = True
         elif kind == "drag":
+            if self.pressed:
+                self.pressed = None
+                self.dirty_panel = True
             if self.mode is None:
                 dx, dy = g.x - g.x0, g.y - g.y0
                 self.mode = "bright" if abs(dy) >= abs(dx) else "swipe"
@@ -207,10 +232,11 @@ class ClockApp:
                 self.panel_at = now
                 self.slide_to(g.x)
             elif self.mode == "bright":
+                if not self.gauge_until:
+                    self.dirty1 = True          # first appearance: full redraw once
+                self.gauge_until = now + GAUGE_MS
                 # a full-height drag goes from dim to full
                 self.set_brightness(self.settings["brightness"] - ev[1] / 380.0)
-                self.gauge_until = now + GAUGE_MS
-                self.dirty1 = True
         elif kind == "release":
             if self.mode == "swipe" and abs(ev[2]) > 80 and abs(ev[2]) > abs(ev[3]):
                 self.toggle_face()
@@ -221,10 +247,23 @@ class ClockApp:
             self.mode = None
         elif kind == "tap":
             self.tap(ev[1], ev[2], now)
+            if self.pressed:
+                self.pressed = None
+                self.dirty_panel = True
 
     def slide_to(self, x):
         f = (x - SLIDER_X0) / float(SLIDER_X1 - SLIDER_X0)
         self.set_brightness(MIN_BRIGHT + max(0.0, min(1.0, f)) * (1 - MIN_BRIGHT))
+
+    @staticmethod
+    def segment_at(x, y):
+        if abs(y - SEG_Y) > 30:
+            return None
+        if 24 <= x < 234:
+            return ("face", 0 if x < 129 else 1)
+        if 246 <= x < 456:
+            return ("h24", 0 if x < 351 else 1)
+        return None
 
     def tap(self, x, y, now):
         if not self.panel:
@@ -235,20 +274,21 @@ class ClockApp:
         self.panel_at = now
         if y < SHEET_TOP:
             self.panel = False
-        elif abs(y - SEG_Y) <= 30:
-            if 24 <= x < 234:
-                face = "analog" if x < 129 else "digital"
-                if face != self.settings["face"]:
-                    self.toggle_face()
-            elif 246 <= x < 456:
-                h24 = x >= 351
-                if h24 != self.settings["h24"]:
-                    self.settings["h24"] = h24
-                    self.save_due = now + 300
+            self.dirty1 = True
+            return
+        seg = self.segment_at(x, y)
+        if seg and seg[0] == "face":
+            if ("analog", "digital")[seg[1]] != self.settings["face"]:
+                self.toggle_face()
+        elif seg and seg[0] == "h24":
+            if bool(seg[1]) != self.settings["h24"]:
+                self.settings["h24"] = bool(seg[1])
+                self.save_due = now + 300
+                self.dirty1 = True       # the digits change
         elif abs(y - SLIDER_Y) <= 30:
             self.slide_to(x)
             self.save_due = now + 800
-        self.dirty1 = True
+        self.dirty_panel = True
 
     def toggle_face(self):
         self.settings["face"] = "digital" if self.settings["face"] == "analog" else "analog"
@@ -281,8 +321,23 @@ class ClockApp:
             self.draw_gauge()
         if self.panel:
             self.draw_panel()
-        self.dirty0 = self.dirty1 = False
+        self.dirty0 = self.dirty1 = self.dirty_panel = self.dirty_gauge = False
+        self.tick_due = False
         self.presto.update()
+
+    def render_parts(self):
+        """Redraw and push only the sheet and/or gauge. Both are opaque, so
+        drawing over the old pixels is enough, and partial_update() copies just
+        that rectangle to the screen instead of all 480x480."""
+        d = self.d
+        d.set_layer(1)
+        if self.dirty_panel and self.panel:
+            self.draw_panel()
+            self.presto.partial_update(*PANEL_RECT)
+        if self.dirty_gauge and self.gauge_until:
+            self.draw_gauge()
+            self.presto.partial_update(*GAUGE_RECT)
+        self.dirty_panel = self.dirty_gauge = False
 
     def text_c(self, s, cx, y, scale, pen, thickness=2):
         d = self.d
@@ -308,13 +363,11 @@ class ClockApp:
         edge, mid = (5, 6, 11), (30, 36, 58)
         d.set_pen(d.create_pen(*edge))
         d.clear()
-        r = 340
-        while r > 0:
+        for r in GLOW_RADII:
             t = 1 - r / 340.0
             t = t * t
             d.set_pen(d.create_pen(_lerp(edge[0], mid[0], t), _lerp(edge[1], mid[1], t), _lerp(edge[2], mid[2], t)))
             d.circle(CX, CY, r)
-            r -= 6
 
     def quad(self, x1, y1, x2, y2, w1, w2):
         """A tapered bar from (x1,y1) w1 wide to (x2,y2) w2 wide."""
@@ -456,7 +509,7 @@ class ClockApp:
         b = self.settings["brightness"]
         x, y0, y1 = 432, 96, 384
         d.set_pen(self.SHEET)
-        d.rectangle(x - 22, y0 - 52, 44, y1 - y0 + 92)
+        d.rectangle(*GAUGE_RECT)
         d.set_pen(self.TRACK)
         d.rectangle(x - 5, y0, 10, y1 - y0)
         d.set_pen(self.INK)
@@ -494,15 +547,20 @@ class ClockApp:
         self.text_c("%d%%" % round(b * 100), 430, SLIDER_Y, 0.55, self.INK)
 
         # two segmented controls
-        self.segmented(24, SEG_Y, 210, ("Analog", "Digital"), 0 if self.settings["face"] == "analog" else 1)
-        self.segmented(246, SEG_Y, 210, ("12h", "24h"), 1 if self.settings["h24"] else 0)
+        self.segmented(24, SEG_Y, 210, ("Analog", "Digital"), 0 if self.settings["face"] == "analog" else 1,
+                       self.pressed[1] if self.pressed and self.pressed[0] == "face" else None)
+        self.segmented(246, SEG_Y, 210, ("12h", "24h"), 1 if self.settings["h24"] else 0,
+                       self.pressed[1] if self.pressed and self.pressed[0] == "h24" else None)
 
-    def segmented(self, x, cy, w, labels, active):
+    def segmented(self, x, cy, w, labels, active, pressed=None):
         d = self.d
         h = 46
         half = w // 2
         d.set_pen(self.TRACK)
         d.rectangle(x, cy - h // 2, w, h)
+        if pressed is not None and pressed != active:
+            d.set_pen(self.ACCENT)          # under the finger: lit before release
+            d.rectangle(x + pressed * half + 3, cy - h // 2 + 3, half - 6, h - 6)
         d.set_pen(self.INK)
         d.rectangle(x + active * half + 3, cy - h // 2 + 3, half - 6, h - 6)
         for i, label in enumerate(labels):

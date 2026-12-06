@@ -166,6 +166,16 @@ class GestureTests(unittest.TestCase):
         self.assertEqual(ev[0][0], "release")
         self.assertEqual(ev[0][3], -50)
 
+    def test_sideways_drag_reports_moves(self):
+        g = Gesture()
+        g.update(True, 100, 300, 0)
+        g.update(True, 130, 300, 16)                 # past the slop, sideways
+        ev = g.update(True, 160, 301, 32)
+        self.assertEqual(ev, [("drag", 1)])
+        ev = g.update(True, 190, 301, 48)
+        self.assertEqual(ev, [("drag", 0)])          # pure sideways move still reported
+        self.assertEqual(g.x, 190)
+
     def test_long_press(self):
         g = Gesture()
         g.update(True, 5, 5, 0)

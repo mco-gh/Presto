@@ -144,6 +144,9 @@ class Presto:
     def update(self):
         self.frames += 1
 
+    def partial_update(self, x, y, w, h):
+        self.partials = getattr(self, "partials", 0) + 1
+
     def frame(self):
         """Layers composited the way the Presto does: black on top = see-through."""
         base = self.display.layers[0].copy()
