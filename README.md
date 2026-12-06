@@ -75,13 +75,21 @@ This also saves your time zone for the clock, so you can skip step 2b.
 
 ### 2b. Clock settings (on your computer)
 
-For the clock on its own, you only need Wi-Fi details:
+Both apps share one Wi-Fi setting, `WIFI_SSID` / `WIFI_PASSWORD` in `src/secrets.py`. If you've already run `tools/setup_spotify.py`, the clock uses the same network and you don't need to give it again:
+
+```bash
+python3 tools/setup_clock.py
+```
+
+Setting up the clock on its own, give it the Wi-Fi details the first time:
 
 ```bash
 export WIFI_SSID="Your network"
 export WIFI_PASSWORD="..."
 python3 tools/setup_clock.py
 ```
+
+To change networks later, run either setup script with the new `WIFI_SSID`/`WIFI_PASSWORD` and redeploy; both apps pick it up.
 
 It uses your computer's time zone and 12/24-hour setting. To pick others, set `PRESTO_TIMEZONE` (e.g. `America/New_York`) or `PRESTO_CLOCK_24H=1` first. It adds to `src/secrets.py` without touching any Spotify settings already there.
 

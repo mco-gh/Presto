@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Presto Clock setup: write Wi-Fi and time zone settings to src/secrets.py.
 
-Run on your computer. Reads, from environment variables:
+Run on your computer. Wi-Fi is shared by both apps (WIFI_SSID/WIFI_PASSWORD in
+src/secrets.py), so if tools/setup_spotify.py already saved it, nothing needs
+setting. Otherwise, or to change networks, set these environment variables:
 
     WIFI_SSID         the network the Presto should join
     WIFI_PASSWORD     its password
@@ -30,7 +32,7 @@ def main():
     if not password:
         password = existing.get("WIFI_PASSWORD", "")
     if not ssid:
-        sys.exit("Set WIFI_SSID and WIFI_PASSWORD (see the README).")
+        sys.exit("No Wi-Fi saved yet: set WIFI_SSID and WIFI_PASSWORD (see the README).")
     try:
         rule, name = presto_config.detect_timezone()
     except (OSError, ValueError) as e:
@@ -43,6 +45,7 @@ def main():
         "TIMEZONE_NAME": name,
         "CLOCK_24H": h24,
     })
+    print("Wi-Fi: %s%s" % (ssid, "" if os.environ.get("WIFI_SSID") else " (already saved)"))
     print("Time zone: %s (rule %s), %s clock." % (name, rule, "24-hour" if h24 else "12-hour"))
     print("Wrote %s. Copy it to the Presto with: tools/deploy.sh --autostart clock" % os.path.relpath(out))
 
