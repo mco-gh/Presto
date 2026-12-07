@@ -41,7 +41,7 @@ class ChimeTests(unittest.TestCase):
         first = [d for f, d in b.tones[:60] if f]
         self.assertLessEqual(max(first), C.QUIET_DUTY + 1e-9)
         # soft, but enough to move the piezo (0.6% was silent on the device)
-        self.assertGreaterEqual(max(first), 0.1)
+        self.assertGreaterEqual(max(first), 0.2)
         self.assertAlmostEqual(max(duties), C.LOUD_DUTY, places=2)
         self.assertLessEqual(C.LOUD_DUTY, 0.5)     # 50% is the most a duty cycle gives
 
@@ -50,7 +50,7 @@ class ChimeTests(unittest.TestCase):
         top = peaks.index(max(peaks))
         self.assertLess(top, 5)                   # a quick rise...
         self.assertTrue(all(a >= b for a, b in zip(peaks[top:], peaks[top + 1:])))   # ...then fading
-        self.assertLess(peaks[-1], 0.05)
+        self.assertAlmostEqual(peaks[-1], C.FADE_TO, delta=0.05)   # fades, but stays audible
 
     def test_preview_plays_three_phrases_then_stops(self):
         b = Buzzer()

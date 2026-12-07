@@ -16,17 +16,20 @@
 
 from pp.compat import ticks_diff
 
-# C6, E6, G6: in the piezo's middle range, where it sounds round rather than shrill
-PHRASE = (1047, 1319, 1568)
-NOTE_MS = 420               # each note rings this long, fading
+# C7, E7, G7. A piezo is far louder near its resonance (usually 2-4 kHz) than
+# below it: an octave lower (C6-G6) was too quiet on a real Presto even at
+# full duty. tools/buzzer_sweep.py finds the loudest pitch on yours.
+PHRASE = (2093, 2637, 3136)
+NOTE_MS = 480               # each note rings this long, fading
 NOTE_GAP_MS = 90
 PHRASE_MS = len(PHRASE) * (NOTE_MS + NOTE_GAP_MS)
 
-QUIET_DUTY = 0.12           # the first phrases: soft but clearly there
+QUIET_DUTY = 0.25           # the first phrases: softer, but clearly there
 LOUD_DUTY = 0.5             # after RAMP_MS: the buzzer's full volume
 RAMP_MS = 3 * 60 * 1000     # soft -> full over three minutes
 PREVIEW = (QUIET_DUTY, (QUIET_DUTY + LOUD_DUTY) / 2, LOUD_DUTY)   # Test: start, middle, end
 PREVIEW_GAP_MS = 700
+FADE_TO = 0.4               # a note fades to this share of its peak, not silence
 GAP_FIRST_MS = 14000        # silence between phrases, at first...
 GAP_LAST_MS = 5000          # ...and once fully ramped up
 GIVE_UP_MS = 15 * 60 * 1000 # stop on its own after this long
@@ -42,7 +45,8 @@ def note_duty(peak, into_note_ms):
     """A struck-chime envelope: a quick 30 ms rise, then a steady fade."""
     if into_note_ms < 30:
         return peak * into_note_ms / 30.0
-    return peak * (1.0 - (into_note_ms - 30) / float(NOTE_MS - 30))
+    f = 1.0 - (into_note_ms - 30) / float(NOTE_MS - 30)
+    return peak * (FADE_TO + (1.0 - FADE_TO) * f)
 
 
 class Chime:
