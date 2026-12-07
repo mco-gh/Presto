@@ -26,7 +26,8 @@ from pp.chime import Chime
 from pp.compat import json, ticks_ms, ticks_diff, sleep_ms, report
 from pp import sd
 from pp.gesture import Gesture
-from pp.tz import gmtime
+from pp.tz import gmtime, Zone
+from pp.tzdetect import zone_label as label_for
 
 try:                                 # the firmware's antialiased vector drawing
     import picovector
@@ -40,6 +41,8 @@ SETTINGS_FILE = "clock_settings.json"
 SYNC_EVERY_MS = 6 * 3600 * 1000      # NTP resync; the RTC drifts a little
 SYNC_RETRY_MS = 30 * 1000            # until the first sync works
 SYNC_RETRY_LATER_MS = 10 * 60 * 1000
+LOCATE_EVERY_MS = 24 * 3600 * 1000   # check which time zone we're in daily...
+LOCATE_RETRY_MS = 3600 * 1000        # ...or hourly after a failed lookup
 PANEL_MS = 6000
 GAUGE_MS = 1500
 MIN_BRIGHT = 0.03
@@ -95,17 +98,25 @@ def _lerp(a, b, t):
 
 class ClockApp:
     def __init__(self, presto, zone, clock, sync=None, settings_file=SETTINGS_FILE, zone_label="",
-                 h24=False, brightness=0.7, face="analog", alarm=None, buzzer=None, can_save=None):
+                 h24=False, brightness=0.7, face="analog", alarm=None, buzzer=None, can_save=None,
+                 zone_name="", locate=None, tz_auto=True):
         """clock() -> UTC seconds; sync() sets the clock from NTP (raises on failure).
         alarm: "HH:MM" to start with the alarm on, else off (at 7:00).
         buzzer: the firmware's presto.Buzzer, or None for silence.
         can_save: whether settings_file may be written; default
-        compat.CAN_WRITE_FLASH (True for a file on the SD card)."""
+        compat.CAN_WRITE_FLASH (True for a file on the SD card).
+        zone_name: e.g. "Europe/London", the zone `zone` is for.
+        locate() -> (zone name, POSIX rule) for where the Presto is now (see
+        tzdetect.py); with tz_auto, the clock follows it to new time zones."""
         self.presto = presto
         self.d = presto.display
         self.touch = presto.touch
         self.zone = zone
-        self.zone_label = zone_label
+        self.zone_name = zone_name
+        self.zone_label = zone_label or label_for(zone_name)
+        self.locate_fn = locate
+        self.tz_auto = bool(tz_auto)
+        self.next_locate = 0
         self.clock = clock
         self.sync_fn = sync
         self.settings_file = settings_file
@@ -147,6 +158,8 @@ class ClockApp:
         if mins is not None:
             self.settings["alarm_on"] = True
             self.settings["alarm"] = mins
+        self.settings["tz"] = zone_name
+        self.settings["tz_rule"] = zone.rule
         self.load_settings()
         self.saved = dict(self.settings)
         self.apply_brightness()
@@ -200,6 +213,9 @@ class ClockApp:
                 s["alarm_on"] = bool(saved["alarm_on"])
             if "alarm" in saved and 0 <= int(saved["alarm"]) < 24 * 60:
                 s["alarm"] = int(saved["alarm"])
+            # the zone found last time, so a restart is right before Wi-Fi is up
+            if self.tz_auto and saved.get("tz_rule"):
+                self.set_zone(str(saved.get("tz") or ""), str(saved["tz_rule"]))
         except (TypeError, ValueError):
             pass
 
@@ -247,6 +263,37 @@ class ClockApp:
             self.sync_error = True
             self.next_sync = ticks_ms() + (SYNC_RETRY_LATER_MS if self.synced else SYNC_RETRY_MS)
         self.last_sec = None         # redraw with the corrected time
+        self.dirty1 = True
+
+    def set_zone(self, name, rule):
+        """Switch time zone. Raises ValueError for a rule that won't parse."""
+        zone = Zone(rule)
+        self.zone, self.zone_name = zone, name
+        self.zone_label = label_for(name)
+        self.settings["tz"], self.settings["tz_rule"] = name, rule
+
+    def maybe_locate(self, now):
+        """Daily: ask which time zone we're in, and switch if it's changed."""
+        if (not self.locate_fn or not self.tz_auto or self.ringing or not self.synced
+                or ticks_diff(now, self.next_locate) < 0):
+            return
+        try:
+            name, rule = self.locate_fn()
+            self.next_locate = ticks_ms() + LOCATE_EVERY_MS
+        except Exception as e:       # offline, service down: keep the zone we have
+            print("time zone lookup:", e)
+            self.next_locate = ticks_ms() + LOCATE_RETRY_MS
+            return
+        if (name, rule) == (self.zone_name, self.zone.rule):
+            return
+        try:
+            self.set_zone(name, rule)
+        except ValueError as e:
+            print("time zone %s: bad rule %r: %s" % (name, rule, e))
+            return
+        print("time zone is now", name, rule)
+        self.save_due = ticks_ms() + 300
+        self.last_sec = None
         self.dirty1 = True
 
     # ------------------------------------------------------------ alarm
@@ -379,6 +426,7 @@ class ClockApp:
             self.render_parts()
         elif not self.gesture.down:
             self.maybe_sync(now)
+            self.maybe_locate(now)
             sleep_ms(10)
 
     # ------------------------------------------------------------ touch

@@ -32,7 +32,8 @@ If nothing is playing anywhere, the app wakes your default device (picked during
 |---|---|---|---|---|
 | ![](docs/clock-analog.png) | ![](docs/clock-digital.png) | ![](docs/clock-settings.png) | ![](docs/clock-brightness.png) | ![](docs/clock-alarm.png) |
 
-- **Always right.** The clock sets itself from network time (NTP) when it starts and every 6 hours after, so it never drifts. It knows your time zone's daylight-saving rule (copied from your computer during setup), so it moves between summer and winter time by itself, offline, with nothing to adjust.
+- **Always right.** The clock sets itself from network time (NTP) when it starts and every 6 hours after, so it never drifts. It knows your time zone's daylight-saving rule, so it moves between summer and winter time by itself, offline, with nothing to adjust.
+- **Follows you.** Once a day the clock works out which time zone it's in, and if you've moved it somewhere else it switches over by itself. NTP only gives UTC, so it asks a free IP-location service (geojs.io, falling back to ipwho.is and ipapi.co) which zone its Wi-Fi's public address is in, then looks up that zone's daylight-saving rule in `zones.txt`, a table of every zone's rule copied from your computer. Those services see the Presto's public IP address and nothing else. IP location is usually right to the region, but a VPN, some mobile hotspots, or being close to a zone border can fool it; to keep a fixed zone instead, set `PRESTO_CLOCK_TZ_AUTO=0` in [step 2b](#2b-clock-settings-on-your-computer). With a microSD card it remembers the zone it found, so it's right straight after a restart.
 - **Two faces.** Analog, with tapered hands and a coral seconds hand; or Digital, with big slanted seven-segment numerals, the date, and a bar that fills over each minute. Swipe left or right to switch.
 - **Brightness by touch.** Drag up or down anywhere on the screen to brighten or dim it; a gauge shows the level while you drag.
 - **Settings.** Tap the screen for a sheet with the alarm, a brightness slider, Analog/Digital and 12h/24h. Tap the clock face (or wait a few seconds) to close it.
@@ -93,7 +94,7 @@ python3 tools/setup_clock.py
 
 To change networks later, run either setup script with the new `WIFI_SSID`/`WIFI_PASSWORD` and redeploy; both apps pick it up.
 
-It uses your computer's time zone and 12/24-hour setting. To pick others, set `PRESTO_TIMEZONE` (e.g. `America/New_York`) or `PRESTO_CLOCK_24H=1` first. `PRESTO_CLOCK_FACE=digital` and `PRESTO_CLOCK_BRIGHTNESS=40` (percent) set how it looks when it powers on, and `PRESTO_CLOCK_ALARM=6:45` (24-hour; `off` to clear it) sets an alarm that survives restarts. With a microSD card, settings saved on the card win over these; to go back to the setup values, delete `clock_settings.json` from the card. It adds to `src/secrets.py` without touching any Spotify settings already there.
+It starts with your computer's time zone (the clock then keeps track of where it is; see [Follows you](#clock)) and 12/24-hour setting. To pick others, set `PRESTO_TIMEZONE` (e.g. `America/New_York`) or `PRESTO_CLOCK_24H=1` first. `PRESTO_CLOCK_FACE=digital` and `PRESTO_CLOCK_BRIGHTNESS=40` (percent) set how it looks when it powers on, and `PRESTO_CLOCK_ALARM=6:45` (24-hour; `off` to clear it) sets an alarm that survives restarts. With a microSD card, settings saved on the card win over these; to go back to the setup values, delete `clock_settings.json` from the card. `PRESTO_CLOCK_TZ_AUTO=0` keeps the time zone fixed instead of following the Presto's location. It adds to `src/secrets.py` without touching any Spotify settings already there, and refreshes `src/zones.txt`, the time-zone rules.
 
 ### 3. Copy it to the Presto
 
@@ -103,9 +104,9 @@ Plug the Presto in over USB-C and run:
 tools/deploy.sh --autostart clock
 ```
 
-This copies `src/pp/`, both apps and `src/secrets.py` to the Presto, and makes the clock start every time the Presto powers on. Use `--autostart` (or `--autostart spotify`) to start the Spotify app instead, or leave `--autostart` off to start nothing automatically. `--autostart` replaces the Presto's `main.py`, and the first time it saves the old one as `main_launcher.py`.
+This copies `src/pp/`, both apps, `src/secrets.py` and `src/zones.txt` to the Presto, and makes the clock start every time the Presto powers on. Use `--autostart` (or `--autostart spotify`) to start the Spotify app instead, or leave `--autostart` off to start nothing automatically. `--autostart` replaces the Presto's `main.py`, and the first time it saves the old one as `main_launcher.py`.
 
-**With Thonny instead:** upload the `pp` folder, `presto_app.py`, `clock_app.py` and `secrets.py` from `src/` to the Presto's root, then open the app you want and click Run.
+**With Thonny instead:** upload the `pp` folder, `presto_app.py`, `clock_app.py`, `secrets.py` and `zones.txt` from `src/` to the Presto's root, then open the app you want and click Run.
 
 ## Good to know
 
@@ -118,7 +119,7 @@ This copies `src/pp/`, both apps and `src/secrets.py` to the Presto, and makes t
 - <a id="firmware-v200-and-saving"></a>**Firmware v2.0.0 and saving:** Pimoroni's Presto firmware v2.0.0 freezes whenever a program writes a file while the screen is running ([pimoroni/presto#121](https://github.com/pimoroni/presto/issues/121); a fix, [#122](https://github.com/pimoroni/presto/pull/122), isn't released yet). So neither app writes to the Presto's own memory: the clock saves its settings to a microSD card instead (a separate chip, so the bug doesn't apply) or, without one, keeps them until it restarts; and the Spotify app keeps any renewed sign-in token in memory. Once a fixed firmware is out, set `CAN_WRITE_FLASH = True` in `src/pp/compat.py` and redeploy to save them again.
 - **If an app hits an error,** it prints the details to the console (visible when run from Thonny) and keeps going, rather than freezing.
 - **Alarm volume:** a piezo can't play softly the way a speaker can, so the chime's soft start comes from driving it with shorter pulses (a lower duty cycle). Use **Test** to hear the range. A piezo is also much louder at some pitches than others. To find your buzzer's loudest pitch, run `mpremote run tools/buzzer_sweep.py`, which plays a numbered series of pitches. Then set `PHRASE` near it, and `QUIET_DUTY` (0.25 now; 0.5 is the buzzer's maximum) for the starting loudness, at the top of `src/pp/chime.py`, and redeploy.
-- **Daylight-saving rules:** if your government ever changes them, update your computer, then run `tools/setup_clock.py` again and redeploy.
+- **Daylight-saving rules:** if a government ever changes them, update your computer, then run `tools/setup_clock.py` again (it rewrites `src/zones.txt`) and redeploy.
 
 ## Development
 
@@ -130,6 +131,7 @@ Both apps are plain MicroPython in `src/pp/`:
 | `clock.py` | Clock: faces, brightness and settings, alarm, NTP resync |
 | `chime.py` | the alarm's soft, slowly rising chime on the piezo buzzer |
 | `sd.py` | mounting the microSD card, and saving small files on it safely |
+| `tzdetect.py` | which time zone the Presto is in, from IP location and `zones.txt` |
 | `tz.py` | local time from UTC with a POSIX TZ rule (daylight saving included) |
 | `spotify.py` | a small Spotify Web API client (token refresh, library, player) |
 | `http.py` | HTTPS with kept-alive connections (one TLS handshake per server, not per request) |
@@ -140,7 +142,7 @@ Both apps are plain MicroPython in `src/pp/`:
 You can work on it without a Presto:
 
 ```bash
-python3 -m unittest discover tests     # client, HTTP, gesture, time-zone, clock, alarm and settings tests
+python3 -m unittest discover tests     # client, HTTP, gesture, time-zone, clock, alarm, settings and zone-detection tests
 python3 -m pip install pillow
 python3 sim/run.py                     # Spotify app against a fake account, saves sim/out/*.png
 python3 sim/clock_run.py               # the clock at a fixed time, saves sim/out/clock-*.png

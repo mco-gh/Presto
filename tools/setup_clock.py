@@ -18,6 +18,9 @@ Optional:
     PRESTO_CLOCK_BRIGHTNESS  10-100 (percent). Default: 70.
     PRESTO_CLOCK_ALARM  an alarm time like 6:45 or 18:30 (24-hour), or "off".
                       Default: off (or whatever was set before).
+    PRESTO_CLOCK_TZ_AUTO  0 to keep the time zone fixed; 1 (the default) to
+                      let the Presto work out which zone it's in each day,
+                      from where its Wi-Fi is, and follow you if you move it.
 
 All of these can also be changed on the Presto; those changes last until it
 restarts, and these are what it starts with.
@@ -29,6 +32,7 @@ tools/setup_spotify.py, its settings are kept. Only the standard library is used
 import os
 import sys
 
+import make_zones
 import presto_config
 
 
@@ -75,11 +79,17 @@ def main():
             except (ValueError, AssertionError):
                 sys.exit("PRESTO_CLOCK_ALARM must be a 24-hour time like 6:45, or off.")
             updates["CLOCK_ALARM"] = "%02d:%02d" % (h, m)
+    auto = os.environ.get("PRESTO_CLOCK_TZ_AUTO", "").strip().lower()
+    if auto:
+        updates["CLOCK_TZ_AUTO"] = auto not in ("0", "false", "no", "off")
+    make_zones.main()          # the rules the Presto picks from when it moves
     out = presto_config.write_secrets(updates)
     print("Wi-Fi: %s%s" % (ssid, "" if os.environ.get("WIFI_SSID") else " (already saved)"))
     print("Time zone: %s (rule %s), %s clock." % (name, rule, "24-hour" if h24 else "12-hour"))
     saved_alarm = updates.get("CLOCK_ALARM", existing.get("CLOCK_ALARM", ""))
     print("Alarm: %s" % (saved_alarm or "off"))
+    auto_on = updates.get("CLOCK_TZ_AUTO", existing.get("CLOCK_TZ_AUTO", True))
+    print("Time zone changes: %s" % ("followed automatically" if auto_on else "off (fixed zone)"))
     print("Wrote %s. Copy it to the Presto with: tools/deploy.sh --autostart clock" % os.path.relpath(out))
 
 

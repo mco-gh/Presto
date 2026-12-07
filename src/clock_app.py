@@ -1,5 +1,5 @@
 # Presto Clock: a clock for the Pimoroni Presto that sets itself from network
-# time and handles daylight saving on its own. Drag up/down to change the
+# time, works out which time zone it's in, and handles daylight saving on its own. Drag up/down to change the
 # brightness; tap for settings (and the alarm); swipe sideways to change the face.
 # Copy src/ to the Presto (tools/deploy.sh does it) and run this file.
 import time
@@ -7,7 +7,7 @@ import time
 import network
 from presto import Presto
 
-from pp import compat, sd
+from pp import compat, sd, tzdetect
 from pp.clock import ClockApp, SETTINGS_FILE
 from pp.tz import Zone
 
@@ -28,7 +28,6 @@ except ImportError:
 
 rule = getattr(secrets, "TIMEZONE", "") or "UTC0"
 name = getattr(secrets, "TIMEZONE_NAME", "") or ""
-label = name.split("/")[-1].replace("_", " ") if "/" in name else ""
 try:
     zone = Zone(rule)
 except ValueError as e:
@@ -38,8 +37,8 @@ except ValueError as e:
 wlan = network.WLAN(network.STA_IF)
 
 
-def sync():
-    """Set the RTC to UTC from NTP, joining Wi-Fi first if needed."""
+def online():
+    """Join Wi-Fi if we aren't on it."""
     if not wlan.isconnected():
         presto.connect()
         t0 = time.ticks_ms()
@@ -47,8 +46,19 @@ def sync():
             time.sleep_ms(100)
         if not wlan.isconnected():
             raise OSError("Wi-Fi not connected")
+
+
+def sync():
+    """Set the RTC to UTC from NTP."""
+    online()
     import ntptime
     ntptime.settime()
+
+
+def locate():
+    """(zone name, rule) for where this Wi-Fi is, from zones.txt."""
+    online()
+    return tzdetect.detect("zones.txt")
 
 
 # Power-on settings come from secrets.py (tools/setup_clock.py). Changes made
@@ -63,7 +73,9 @@ else:
 print("clock settings:", settings_file if can_save else "not saved (no SD card)")
 
 ClockApp(presto, zone, time.time, sync, settings_file=settings_file, can_save=can_save,
-         zone_label=label,
+         zone_name=name, locate=locate,
+         # follow the Presto to new time zones, unless setup pinned it
+         tz_auto=getattr(secrets, "CLOCK_TZ_AUTO", True),
          h24=getattr(secrets, "CLOCK_24H", False),
          brightness=getattr(secrets, "CLOCK_BRIGHTNESS", 0.7),
          face=getattr(secrets, "CLOCK_FACE", "analog"),

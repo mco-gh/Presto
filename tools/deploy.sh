@@ -28,7 +28,7 @@ fi
 
 mpremote mkdir :pp 2>/dev/null || true
 mpremote cp pp/*.py :pp/
-mpremote cp presto_app.py clock_app.py secrets.py :
+mpremote cp presto_app.py clock_app.py secrets.py zones.txt :
 
 if [ -n "$start" ]; then
   tmp="$(mktemp -d)"
