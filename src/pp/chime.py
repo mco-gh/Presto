@@ -16,10 +16,11 @@
 
 from pp.compat import ticks_diff
 
-# C7, E7, G7. A piezo is far louder near its resonance (usually 2-4 kHz) than
-# below it: an octave lower (C6-G6) was too quiet on a real Presto even at
-# full duty. tools/buzzer_sweep.py finds the loudest pitch on yours.
-PHRASE = (2093, 2637, 3136)
+# C8, E8, G8. A piezo is far louder near its resonance than away from it. On
+# a real Presto, C6-G6 and then C7-G7 were both too quiet even at full duty,
+# and tools/buzzer_sweep.py found 6 kHz the loudest of 500 Hz-6 kHz, so the
+# phrase climbs to G8 (6.3 kHz), just past it. Run the sweep to check yours.
+PHRASE = (4186, 5274, 6272)
 NOTE_MS = 480               # each note rings this long, fading
 NOTE_GAP_MS = 90
 PHRASE_MS = len(PHRASE) * (NOTE_MS + NOTE_GAP_MS)

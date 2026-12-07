@@ -14,7 +14,9 @@ import time
 
 from presto import Buzzer
 
-PITCHES = (500, 800, 1000, 1500, 2000, 2300, 2600, 2900, 3200, 3500, 4000, 4500, 5000, 6000)
+# The first sweep (500 Hz-6 kHz) found the top one, 6 kHz, loudest, so this
+# one looks higher to find where it peaks.
+PITCHES = (3000, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000, 9000, 10000, 12000)
 
 buzzer = Buzzer(43)
 buzzer.set_tone(0)
