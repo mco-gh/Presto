@@ -109,16 +109,16 @@ def main():
         saved = json.load(f)
     assert saved["face"] == "analog" and saved["h24"] and saved["brightness"] > 0.9, saved
 
-    # with saving off (the device default), nothing is written
-    compat.CAN_WRITE_FLASH = False
+    # with saving off (no SD card, flash unsafe), nothing is written
+    app.can_save = False
     os.remove(settings)
     tap(240, 200)
     tap(240, SLIDER_Y)
     steps()
     sleep_ms(900)
     steps()
-    assert not os.path.exists(settings), "must not write flash by default"
-    compat.CAN_WRITE_FLASH = True
+    assert not os.path.exists(settings), "must not write without a safe place"
+    app.can_save = True
 
     # the alarm: set it for 7:30 on the sheet, then let it ring
     class Buzzer:

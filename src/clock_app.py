@@ -7,7 +7,8 @@ import time
 import network
 from presto import Presto
 
-from pp.clock import ClockApp
+from pp import compat, sd
+from pp.clock import ClockApp, SETTINGS_FILE
 from pp.tz import Zone
 
 presto = Presto(ambient_light=False, full_res=True, layers=2)
@@ -51,8 +52,18 @@ def sync():
 
 
 # Power-on settings come from secrets.py (tools/setup_clock.py). Changes made
-# on the screen last until the Presto restarts; see pp/compat.CAN_WRITE_FLASH.
-ClockApp(presto, zone, time.time, sync, zone_label=label,
+# on the screen are saved to the microSD card if there is one, and win over
+# secrets.py from then on. Without a card they last until the Presto restarts
+# (writing to its own flash can freeze it; see pp/compat.CAN_WRITE_FLASH).
+card = sd.mount()
+if card:
+    settings_file, can_save = card + "/clock_settings.json", True
+else:
+    settings_file, can_save = SETTINGS_FILE, compat.CAN_WRITE_FLASH
+print("clock settings:", settings_file if can_save else "not saved (no SD card)")
+
+ClockApp(presto, zone, time.time, sync, settings_file=settings_file, can_save=can_save,
+         zone_label=label,
          h24=getattr(secrets, "CLOCK_24H", False),
          brightness=getattr(secrets, "CLOCK_BRIGHTNESS", 0.7),
          face=getattr(secrets, "CLOCK_FACE", "analog"),

@@ -24,6 +24,7 @@ import math
 from pp import compat
 from pp.chime import Chime
 from pp.compat import json, ticks_ms, ticks_diff, sleep_ms, report
+from pp import sd
 from pp.gesture import Gesture
 from pp.tz import gmtime
 
@@ -94,10 +95,12 @@ def _lerp(a, b, t):
 
 class ClockApp:
     def __init__(self, presto, zone, clock, sync=None, settings_file=SETTINGS_FILE, zone_label="",
-                 h24=False, brightness=0.7, face="analog", alarm=None, buzzer=None):
+                 h24=False, brightness=0.7, face="analog", alarm=None, buzzer=None, can_save=None):
         """clock() -> UTC seconds; sync() sets the clock from NTP (raises on failure).
         alarm: "HH:MM" to start with the alarm on, else off (at 7:00).
-        buzzer: the firmware's presto.Buzzer, or None for silence."""
+        buzzer: the firmware's presto.Buzzer, or None for silence.
+        can_save: whether settings_file may be written; default
+        compat.CAN_WRITE_FLASH (True for a file on the SD card)."""
         self.presto = presto
         self.d = presto.display
         self.touch = presto.touch
@@ -106,6 +109,7 @@ class ClockApp:
         self.clock = clock
         self.sync_fn = sync
         self.settings_file = settings_file
+        self.can_save = compat.CAN_WRITE_FLASH if can_save is None else can_save
 
         d = self.d
         self.INK = d.create_pen(240, 242, 250)
@@ -144,6 +148,7 @@ class ClockApp:
             self.settings["alarm_on"] = True
             self.settings["alarm"] = mins
         self.load_settings()
+        self.saved = dict(self.settings)
         self.apply_brightness()
 
         self.gesture = Gesture()
@@ -174,24 +179,40 @@ class ClockApp:
     # ------------------------------------------------------------ settings
 
     def load_settings(self):
+        """Saved settings win over the power-on ones from secrets.py. Each is
+        checked, so a damaged file can't stop the clock."""
+        if not self.settings_file:
+            return
         try:
-            with open(self.settings_file) as f:
-                saved = json.load(f)
-            for k in self.settings:
-                if k in saved:
-                    self.settings[k] = saved[k]
-        except (OSError, ValueError):
+            text = sd.read_text(self.settings_file)
+            saved = json.loads(text) if text else {}
+        except ValueError:
+            saved = {}
+        s = self.settings
+        try:
+            if "brightness" in saved:
+                s["brightness"] = max(MIN_BRIGHT, min(1.0, float(saved["brightness"])))
+            if saved.get("face") in ("analog", "digital"):
+                s["face"] = saved["face"]
+            if "h24" in saved:
+                s["h24"] = bool(saved["h24"])
+            if "alarm_on" in saved:
+                s["alarm_on"] = bool(saved["alarm_on"])
+            if "alarm" in saved and 0 <= int(saved["alarm"]) < 24 * 60:
+                s["alarm"] = int(saved["alarm"])
+        except (TypeError, ValueError):
             pass
 
     def save_settings(self):
-        # Kept in memory for now; see compat.CAN_WRITE_FLASH for why.
-        if not compat.CAN_WRITE_FLASH:
+        # Only where it's safe: the SD card, or flash on fixed firmware (see
+        # compat.CAN_WRITE_FLASH). Otherwise changes last until a restart.
+        if not (self.can_save and self.settings_file) or self.settings == self.saved:
             return
         try:
-            with open(self.settings_file, "w") as f:
-                json.dump(self.settings, f)
-        except OSError:
-            pass
+            sd.write_text(self.settings_file, json.dumps(self.settings))
+            self.saved = dict(self.settings)
+        except OSError as e:         # card pulled out, full, read-only...
+            print("couldn't save settings:", e)
 
     def set_brightness(self, b):
         b = max(MIN_BRIGHT, min(1.0, b))
