@@ -43,8 +43,8 @@ GLOW_RADII = (340, 300, 265, 235, 210, 188, 168, 150, 133, 117, 102, 88, 75, 63,
               52, 42, 33, 25, 18, 12, 7)
 
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-MONTHS = ("January", "February", "March", "April", "May", "June", "July",
-          "August", "September", "October", "November", "December")
+MONTHS = ("Jan", "Feb", "March", "April", "May", "June", "July",
+          "Aug", "Sept", "Oct", "Nov", "Dec")
 
 # seven-segment digits: segments a b c d e f g
 DIGITS = {
@@ -339,17 +339,25 @@ class ClockApp:
             self.presto.partial_update(*GAUGE_RECT)
         self.dirty_panel = self.dirty_gauge = False
 
-    def text_c(self, s, cx, y, scale, pen, thickness=2):
+    def text_c(self, s, cx, y, scale, pen, thickness=2, max_w=0):
         d = self.d
+        if max_w:
+            w = d.measure_text(s, scale)
+            if w > max_w:
+                scale *= max_w / w
         d.set_pen(pen)
         d.set_thickness(thickness)
         d.text(s, int(cx - d.measure_text(s, scale) // 2), int(y), scale=scale)
 
-    def spaced(self, s, cx, y, scale, pen, gap, thickness=2):
-        """Letter-spaced caps, centred."""
+    def spaced(self, s, cx, y, scale, pen, gap, thickness=2, max_w=0):
+        """Letter-spaced caps, centred; shrunk to fit max_w if given."""
         d = self.d
         widths = [d.measure_text(ch, scale) for ch in s]
         total = sum(widths) + gap * (len(s) - 1)
+        if max_w and total > max_w:
+            scale *= max_w / total
+            widths = [d.measure_text(ch, scale) for ch in s]
+            total = sum(widths) + gap * (len(s) - 1)
         x = cx - total // 2
         d.set_pen(pen)
         d.set_thickness(thickness)
@@ -408,8 +416,8 @@ class ClockApp:
     def draw_analog(self, t, abbrev):
         h, m, s = t[3], t[4], t[5]
         # date and zone inside the dial, under the centre
-        self.spaced("%s %d" % (DAYS[t[6]][:3].upper(), t[2]), CX, CY + 92, 0.62, self.DIM, 6)
-        self.spaced(abbrev[:6], CX, CY - 92, 0.48, self.TICK, 6, 1)
+        self.spaced("%s %d" % (DAYS[t[6]][:3].upper(), t[2]), CX, CY + 92, 0.93, self.DIM, 9, 3)
+        self.spaced(abbrev[:6], CX, CY - 92, 0.72, self.TICK, 9, 2)
         tau = 2 * math.pi
         self.hand(tau * ((h % 12) + m / 60.0 + s / 3600.0) / 12, 112, 18, 16, 9, self.INK)
         self.hand(tau * (m + s / 60.0) / 60, 172, 22, 11, 6, self.INK)
@@ -481,15 +489,15 @@ class ClockApp:
         if suffix:
             self.spaced(suffix, W - 52, self.TOP - 26, 0.5, self.DIM, 4)
         date = "%s %d %s" % (DAYS[t[6]], t[2], MONTHS[t[1] - 1])
-        self.text_c(date, CX, 348, 0.8, self.INK)
+        self.text_c(date, CX, 348, 1.2, self.INK, 3, W - 40)
         # seconds: a thin bar that fills over the minute
         x0, x1, y = 90, W - 90, 392
         d.set_pen(self.FAINT)
         d.rectangle(x0, y, x1 - x0, 4)
         d.set_pen(self.ACCENT)
         d.rectangle(x0, y, int((x1 - x0) * (s + 1) / 60.0), 4)
-        label = abbrev if not self.zone_label else "%s  %s" % (self.zone_label, abbrev)
-        self.spaced(label.upper()[:24], CX, 430, 0.45, self.TICK, 3, 1)
+        label = abbrev if not self.zone_label else "%s  %s" % (self.zone_label[:16].strip(), abbrev)
+        self.spaced(label.upper(), CX, 430, 0.68, self.TICK, 4, 2, W - 64)
 
     def draw_unsynced(self, digital):
         if digital:
