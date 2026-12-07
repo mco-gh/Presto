@@ -11,8 +11,8 @@
 #                           brightness slider, Analog/Digital, 12h/24h.
 #                           Tap the face to close.
 #
-# Alarm: a soft chime on the piezo that starts barely audible and slowly gets
-# louder (see chime.py) while the screen brightens. Tap the clock or Snooze
+# Alarm: a steady, loud beep-beep-beep-beep on the piezo (see chime.py)
+# while the screen brightens. Tap the clock or Snooze
 # for 9 more minutes; Stop ends it. It gives up on its own after 15 minutes.
 #
 # Layer 0 holds what changes rarely (background, dial, ghost segments);

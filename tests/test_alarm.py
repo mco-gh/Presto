@@ -1,4 +1,4 @@
-"""The alarm: a soft, slowly rising chime that snoozes or stops at a touch."""
+"""The alarm: a steady, loud beep that snoozes or stops at a touch."""
 import os
 import sys
 import unittest
@@ -26,55 +26,45 @@ class Buzzer:
 
 
 class ChimeTests(unittest.TestCase):
-    def play(self, until_ms, step=10):
+    def play(self, until_ms, step=10, preview=False):
         b = Buzzer()
         c = C.Chime(b)
-        c.begin(0)
-        for t in range(0, until_ms, step):
-            if not c.update(t):
-                break
-        return b, c
-
-    def test_starts_soft_and_builds_to_full(self):
-        b, _ = self.play(20 * 60 * 1000, step=20)
-        duties = [d for f, d in b.tones if f]
-        first = [d for f, d in b.tones[:60] if f]
-        self.assertLessEqual(max(first), C.QUIET_DUTY + 1e-9)
-        # soft, but enough to move the piezo (0.6% was silent on the device)
-        self.assertGreaterEqual(max(first), 0.2)
-        self.assertAlmostEqual(max(duties), C.LOUD_DUTY, places=2)
-        self.assertLessEqual(C.LOUD_DUTY, 0.5)     # 50% is the most a duty cycle gives
-
-    def test_notes_fade_rather_than_cut_off(self):
-        peaks = [C.note_duty(1.0, t) for t in range(0, C.NOTE_MS, 10)]
-        top = peaks.index(max(peaks))
-        self.assertLess(top, 5)                   # a quick rise...
-        self.assertTrue(all(a >= b for a, b in zip(peaks[top:], peaks[top + 1:])))   # ...then fading
-        self.assertAlmostEqual(peaks[-1], C.FADE_TO, delta=0.05)   # fades, but stays audible
-
-    def test_preview_plays_three_phrases_then_stops(self):
-        b = Buzzer()
-        c = C.Chime(b)
-        c.preview(0)
+        (c.preview if preview else c.begin)(0)
         t = 0
-        while c.update(t):
-            t += 10
-        self.assertFalse(b.on)
-        peaks = []
-        for f, d in b.tones:
-            if f == C.PHRASE[0] and d > 0:
-                peaks.append(d)
-        self.assertAlmostEqual(max(peaks), C.LOUD_DUTY, places=2)
-        self.assertLess(t, 3 * (C.PHRASE_MS + C.PREVIEW_GAP_MS) + 100)
+        while t < until_ms and c.update(t):
+            t += step
+        return b, c, t
 
-    def test_phrases_get_closer_together(self):
-        c = C.Chime(None)
-        self.assertGreater(c.gap_ms(0), c.gap_ms(C.RAMP_MS))
+    def test_every_beep_is_full_volume_at_the_loud_pitch(self):
+        b, _, _ = self.play(60 * 1000)
+        tones = [(f, d) for f, d in b.tones if f]
+        self.assertTrue(tones)
+        self.assertEqual(set(tones), {(C.PITCH, 0.5)})
+
+    def test_it_keeps_going(self):
+        """Mostly on, with no long silences (the old chime was quiet for
+        5-10 s at a time)."""
+        on, longest_quiet, quiet = 0, 0, 0
+        for t in range(0, 5 * 60 * 1000, 10):
+            if C.sounding(t):
+                on += 1
+                quiet = 0
+            else:
+                quiet += 10
+                longest_quiet = max(longest_quiet, quiet)
+        self.assertGreater(on / (5 * 60 * 100.0), 0.5)
+        self.assertLessEqual(longest_quiet, C.PAUSE_MS + C.BEEP_GAP_MS)
 
     def test_gives_up_and_goes_quiet(self):
-        b, c = self.play(C.GIVE_UP_MS + 1000, step=50)
+        b, c, _ = self.play(C.GIVE_UP_MS + 1000, step=50)
         self.assertFalse(c.playing)
         self.assertFalse(b.on)
+
+    def test_preview_is_a_few_seconds(self):
+        b, c, t = self.play(60 * 1000, preview=True)
+        self.assertFalse(c.playing)
+        self.assertFalse(b.on)
+        self.assertAlmostEqual(t, C.PREVIEW_MS, delta=20)
 
 
 class AlarmTests(unittest.TestCase):

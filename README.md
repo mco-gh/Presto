@@ -3,7 +3,7 @@
 Two apps for the [Pimoroni Presto](https://shop.pimoroni.com/products/presto):
 
 - **[Spotify](#spotify)**: a library and remote for Spotify (`presto_app.py`).
-- **[Clock](#clock)**: a clock with a gentle alarm that sets itself from network time and handles daylight saving on its own (`clock_app.py`).
+- **[Clock](#clock)**: a clock with an alarm that sets itself from network time and handles daylight saving on its own (`clock_app.py`).
 
 ## Spotify
 
@@ -37,7 +37,7 @@ If nothing is playing anywhere, the app wakes your default device (picked during
 - **Two faces.** Analog, with tapered hands and a coral seconds hand; or Digital, with big slanted seven-segment numerals, the date, and a bar that fills over each minute. Swipe left or right to switch.
 - **Brightness by touch.** Drag up or down anywhere on the screen to brighten or dim it; a gauge shows the level while you drag.
 - **Settings.** Tap the screen for a sheet with the alarm, a brightness slider, Analog/Digital and 12h/24h. Tap the clock face (or wait a few seconds) to close it.
-- **A gentle alarm.** In the settings sheet, flip the bell switch and set the time with **Hr −/+** and **Min −/+** (hold a button to step quickly; changing the time switches the alarm on). **Test** plays the chime at its starting, middle and final loudness so you can hear it straight away. When the alarm is on, its time shows in the top-left corner. At alarm time the Presto's buzzer plays a soft three-note chime, spaced well apart, then over about three minutes it gets louder and comes more often, up to the buzzer's full volume, while the screen slowly brightens. Tap anywhere to snooze for 9 minutes (the corner shows "Zz" and when it'll sound again), or tap **Stop**. If nobody answers, it stops by itself after 15 minutes.
+- **An alarm.** In the settings sheet, flip the bell switch and set the time with **Hr −/+** and **Min −/+** (hold a button to step quickly; changing the time switches the alarm on). **Test** plays a few seconds of it so you can hear it straight away. When the alarm is on, its time shows in the top-left corner. At alarm time the Presto's buzzer beeps loudly and steadily (beep-beep-beep-beep, a short pause, and again) while the screen brightens. Tap anywhere to snooze for 9 minutes (the corner shows "Zz" and when it'll sound again), or tap **Stop**. If nobody answers, it stops by itself after 15 minutes.
 
 **Saving settings:** with a microSD card in the Presto, changes you make on the screen (alarm, brightness, face, 12/24h) are saved to `clock_settings.json` on the card a moment after you make them, and come back when it restarts. Any small card formatted FAT32 will do. Without a card they last until the Presto restarts, and it powers on with the settings from setup (see [step 2b](#2b-clock-settings-on-your-computer)). It doesn't save to the Presto's own memory because of a firmware bug: see [Firmware v2.0.0 and saving](#firmware-v200-and-saving).
 
@@ -118,7 +118,7 @@ This copies `src/pp/`, both apps, `src/secrets.py` and `src/zones.txt` to the Pr
 - **Clock says "Setting the time...":** it hasn't reached network time yet (Wi-Fi or NTP); it keeps retrying every 30 seconds. Once set, the Presto's clock keeps running even if Wi-Fi drops.
 - <a id="firmware-v200-and-saving"></a>**Firmware v2.0.0 and saving:** Pimoroni's Presto firmware v2.0.0 freezes whenever a program writes a file while the screen is running ([pimoroni/presto#121](https://github.com/pimoroni/presto/issues/121); a fix, [#122](https://github.com/pimoroni/presto/pull/122), isn't released yet). So neither app writes to the Presto's own memory: the clock saves its settings to a microSD card instead (a separate chip, so the bug doesn't apply) or, without one, keeps them until it restarts; and the Spotify app keeps any renewed sign-in token in memory. Once a fixed firmware is out, set `CAN_WRITE_FLASH = True` in `src/pp/compat.py` and redeploy to save them again.
 - **If an app hits an error,** it prints the details to the console (visible when run from Thonny) and keeps going, rather than freezing.
-- **Alarm volume:** a piezo can't play softly the way a speaker can, so the chime's soft start comes from driving it with shorter pulses (a lower duty cycle). Use **Test** to hear the range. A piezo is also much louder at some pitches than others. To find your buzzer's loudest pitch, run `mpremote run tools/buzzer_sweep.py`, which plays a numbered series of pitches. Then set `PHRASE` near it, and `QUIET_DUTY` (0.25 now; 0.5 is the buzzer's maximum) for the starting loudness, at the top of `src/pp/chime.py`, and redeploy.
+- **Alarm volume:** the beep is always the buzzer's full volume, but a piezo is much louder at some pitches than others. It's set to 6.5 kHz, the loudest on the Presto tested. If yours sounds quiet, run `mpremote run tools/buzzer_sweep.py`, which plays a numbered series of pitches, then set `PITCH` at the top of `src/pp/chime.py` to the loudest and redeploy.
 - **Daylight-saving rules:** if a government ever changes them, update your computer, then run `tools/setup_clock.py` again (it rewrites `src/zones.txt`) and redeploy.
 
 ## Development
@@ -129,7 +129,7 @@ Both apps are plain MicroPython in `src/pp/`:
 |---|---|
 | `app.py` | Spotify: screens, touch handling, drawing |
 | `clock.py` | Clock: faces, brightness and settings, alarm, NTP resync |
-| `chime.py` | the alarm's soft, slowly rising chime on the piezo buzzer |
+| `chime.py` | the alarm's beeping on the piezo buzzer |
 | `sd.py` | mounting the microSD card, and saving small files on it safely |
 | `tzdetect.py` | which time zone the Presto is in, from IP location and `zones.txt` |
 | `tz.py` | local time from UTC with a POSIX TZ rule (daylight saving included) |
