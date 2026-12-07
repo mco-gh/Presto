@@ -16,8 +16,10 @@ Optional:
                       computer's setting.
     PRESTO_CLOCK_FACE analog or digital. Default: analog.
     PRESTO_CLOCK_BRIGHTNESS  10-100 (percent). Default: 70.
+    PRESTO_CLOCK_ALARM  an alarm time like 6:45 or 18:30 (24-hour), or "off".
+                      Default: off (or whatever was set before).
 
-All three can also be changed on the Presto; those changes last until it
+All of these can also be changed on the Presto; those changes last until it
 restarts, and these are what it starts with.
 
 The time zone is stored as its daylight-saving rule, so the Presto switches
@@ -62,9 +64,22 @@ def main():
         except ValueError:
             sys.exit("PRESTO_CLOCK_BRIGHTNESS must be a number from 10 to 100.")
         updates["CLOCK_BRIGHTNESS"] = round(max(10.0, min(100.0, pct)) / 100.0, 2)
+    alarm = os.environ.get("PRESTO_CLOCK_ALARM", "").strip().lower()
+    if alarm:
+        if alarm in ("off", "none", "no", "0"):
+            updates["CLOCK_ALARM"] = ""
+        else:
+            try:
+                h, m = (int(v) for v in alarm.split(":"))
+                assert 0 <= h < 24 and 0 <= m < 60
+            except (ValueError, AssertionError):
+                sys.exit("PRESTO_CLOCK_ALARM must be a 24-hour time like 6:45, or off.")
+            updates["CLOCK_ALARM"] = "%02d:%02d" % (h, m)
     out = presto_config.write_secrets(updates)
     print("Wi-Fi: %s%s" % (ssid, "" if os.environ.get("WIFI_SSID") else " (already saved)"))
     print("Time zone: %s (rule %s), %s clock." % (name, rule, "24-hour" if h24 else "12-hour"))
+    saved_alarm = updates.get("CLOCK_ALARM", existing.get("CLOCK_ALARM", ""))
+    print("Alarm: %s" % (saved_alarm or "off"))
     print("Wrote %s. Copy it to the Presto with: tools/deploy.sh --autostart clock" % os.path.relpath(out))
 
 

@@ -1,6 +1,6 @@
 # Presto Clock: a clock for the Pimoroni Presto that sets itself from network
 # time and handles daylight saving on its own. Drag up/down to change the
-# brightness; tap for settings; swipe sideways to change the face.
+# brightness; tap for settings (and the alarm); swipe sideways to change the face.
 # Copy src/ to the Presto (tools/deploy.sh does it) and run this file.
 import time
 
@@ -11,6 +11,11 @@ from pp.clock import ClockApp
 from pp.tz import Zone
 
 presto = Presto(ambient_light=False, full_res=True, layers=2)
+try:
+    from presto import Buzzer
+    buzzer = Buzzer(43)         # the Presto's piezo
+except ImportError:             # older firmware: no Buzzer class, so a silent alarm
+    buzzer = None
 for i in range(7):
     presto.set_led_rgb(i, 0, 0, 0)
 
@@ -49,4 +54,6 @@ def sync():
 ClockApp(presto, zone, time.time, sync, zone_label=label,
          h24=getattr(secrets, "CLOCK_24H", False),
          brightness=getattr(secrets, "CLOCK_BRIGHTNESS", 0.7),
-         face=getattr(secrets, "CLOCK_FACE", "analog")).run()
+         face=getattr(secrets, "CLOCK_FACE", "analog"),
+         alarm=getattr(secrets, "CLOCK_ALARM", None),
+         buzzer=buzzer).run()

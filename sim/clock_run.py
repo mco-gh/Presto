@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 
 from fakes import Presto  # noqa: E402
 from pp import compat  # noqa: E402
-from pp.clock import ClockApp  # noqa: E402
+from pp.clock import ClockApp, SLIDER_Y, SEG_Y, STEP_Y, RING_BTN_Y  # noqa: E402
 from pp.compat import sleep_ms  # noqa: E402
 from pp.tz import Zone  # noqa: E402
 
@@ -75,9 +75,9 @@ def main():
     tap(240, 200)
     assert app.panel
     shot("2-settings")
-    tap(SLIDER := 96 + int(288 * 0.35), 350)
+    tap(SLIDER := 96 + int(288 * 0.35), SLIDER_Y)
     assert abs(presto.backlight - 0.37) < 0.03, presto.backlight
-    tap(180, 428)                     # Digital
+    tap(180, SEG_Y)                   # Digital
     assert app.settings["face"] == "digital"
     shot("3-settings-digital")
     tap(240, 100)                     # tap the face: sheet closes
@@ -92,7 +92,7 @@ def main():
     shot("5-brightness-gauge")
 
     tap(240, 200)
-    tap(400, 428)                     # 24h
+    tap(400, SEG_Y)                   # 24h
     assert app.settings["h24"]
     tap(240, 100)
     clock.t = calendar.timegm((2027, 12, 31, 22, 58, 20))  # winter: GMT
@@ -113,12 +113,50 @@ def main():
     compat.CAN_WRITE_FLASH = False
     os.remove(settings)
     tap(240, 200)
-    tap(240, 350)
+    tap(240, SLIDER_Y)
     steps()
     sleep_ms(900)
     steps()
     assert not os.path.exists(settings), "must not write flash by default"
     compat.CAN_WRITE_FLASH = True
+
+    # the alarm: set it for 7:30 on the sheet, then let it ring
+    class Buzzer:
+        def __init__(self):
+            self.tones = []
+
+        def set_tone(self, freq, duty=0.5):
+            self.tones.append((freq, duty))
+
+    buzzer = Buzzer()
+    presto3 = Presto()
+    t = presto3.touch
+    clock3 = Clock(calendar.timegm((2027, 7, 5, 6, 29, 50)))    # 07:29:50 BST, Monday
+    app = ClockApp(presto3, Zone("GMT0BST,M3.5.0/1,M10.5.0"), clock3, None,
+                   settings_file=os.path.join(tempfile.mkdtemp(), "a.json"), zone_label="London",
+                   buzzer=buzzer)
+    presto = presto3
+    steps()
+    tap(240, 100)
+    for _ in range(6):
+        tap(404, STEP_Y)              # Min +, six times: 7:30
+    assert app.settings["alarm"] == 7 * 60 + 30 and app.settings["alarm_on"], app.settings
+    shot("8-alarm-settings")
+    tap(240, 100)                     # close the sheet
+    clock3.t += 10
+    steps()
+    assert app.ringing, "rings at 7:30"
+    for _ in range(40):
+        steps(1)
+        sleep_ms(10)
+    assert any(f for f, d in buzzer.tones)
+    shot("9-alarm-ringing")
+    tap(240, 100)                     # snooze
+    assert not app.ringing and app.snooze_until
+    clock3.t += 1
+    steps()
+    shot("10-alarm-snoozed")
+    tap(380, RING_BTN_Y)
 
     # a Presto whose clock was never set, before NTP answers
     presto2 = Presto()

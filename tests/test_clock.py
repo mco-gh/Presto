@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from pp.clock import ClockApp, PANEL_RECT, GAUGE_RECT  # noqa: E402
+from pp.clock import ClockApp, PANEL_RECT, GAUGE_RECT, SLIDER_Y, SEG_Y  # noqa: E402
 from pp.tz import Zone, utc_mktime  # noqa: E402
 
 
@@ -75,9 +75,9 @@ class ClockTouchTests(unittest.TestCase):
         self.press(240, 150)
         self.release()                        # opens the sheet: one full update
         full, _ = self.counts()
-        self.press(120, 350)
+        self.press(120, SLIDER_Y)
         for x in range(130, 380, 10):
-            self.move(x, 350)
+            self.move(x, SLIDER_Y)
             self.now[0] += 1                  # seconds tick by mid-drag
         self.assertEqual(self.p.full, full, "no full-screen pushes while dragging")
         self.assertTrue(self.p.parts and all(r == PANEL_RECT for r in self.p.parts))
@@ -90,7 +90,7 @@ class ClockTouchTests(unittest.TestCase):
         self.press(240, 150)
         self.release()
         parts = len(self.p.parts)
-        self.press(180, 428)                  # finger down on "Digital"
+        self.press(180, SEG_Y)                  # finger down on "Digital"
         self.assertEqual(self.app.pressed, ("face", 1))
         self.assertEqual(len(self.p.parts), parts + 1)   # drawn before release
         self.assertEqual(self.app.settings["face"], "analog")
@@ -112,3 +112,68 @@ class ClockTouchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeVector:
+    """Records what the clock asks PicoVector to draw."""
+    ANTIALIAS_BEST = 16
+
+    def __init__(self, ints_only=False):
+        self.ints_only = ints_only
+        self.drawn = []
+        outer = self
+
+        class Polygon:
+            def __init__(self):
+                self.pts = []
+
+            def path(self, *pts):
+                if outer.ints_only and any(not isinstance(v, int) for p in pts for v in p):
+                    raise TypeError("can't convert float to int")
+                self.pts = pts
+
+            def circle(self, x, y, r):
+                self.pts = ((x, y, r),)
+
+        class PicoVector:
+            def __init__(self, d):
+                pass
+
+            def set_transform(self, t):
+                pass
+
+            def set_antialiasing(self, aa):
+                outer.aa = aa
+
+            def draw(self, poly):
+                outer.drawn.append(poly.pts)
+
+        self.Polygon, self.PicoVector, self.Transform = Polygon, PicoVector, object
+
+
+class SmoothDrawingTests(unittest.TestCase):
+    def run_clock(self, vec, face="analog"):
+        from pp import clock as mod
+        old = mod.picovector
+        mod.picovector = vec
+        try:
+            app = ClockApp(Presto(), Zone("UTC0"), lambda: utc_mktime(2027, 7, 3, 10, 9, 36), None,
+                           settings_file=os.devnull + "/none", face=face)
+            app.step()
+        finally:
+            mod.picovector = old
+        return app
+
+    def test_hands_and_digits_are_antialiased(self):
+        for face in ("analog", "digital"):
+            vec = FakeVector()
+            app = self.run_clock(vec, face)
+            self.assertIsNotNone(app.vec)
+            self.assertEqual(vec.aa, FakeVector.ANTIALIAS_BEST)
+            self.assertGreater(len(vec.drawn), 10, face)
+
+    def test_firmware_that_wants_whole_numbers(self):
+        vec = FakeVector(ints_only=True)
+        app = self.run_clock(vec)
+        self.assertTrue(app.int_points)
+        self.assertTrue(vec.drawn)
