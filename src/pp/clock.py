@@ -534,14 +534,41 @@ class ClockApp:
         self.dirty_panel = self.dirty_gauge = False
 
     def text_c(self, s, cx, y, scale, pen, thickness=2, max_w=0):
-        d = self.d
         if max_w:
-            w = d.measure_text(s, scale)
+            w = self.measure(s, scale)
             if w > max_w:
                 scale *= max_w / w
-        d.set_pen(pen)
+        self.text_l(s, cx - self.measure(s, scale) // 2, y, scale, pen, thickness)
+
+    # The built-in Hershey font draws ":" as two tiny strokes that look like
+    # a small "x" at these sizes, so in text with a colon (times like 7:30)
+    # it's drawn here as two round dots instead.
+
+    @staticmethod
+    def colon_w(scale):
+        return 12 * scale
+
+    def measure(self, s, scale):
+        parts = s.split(":")
+        w = sum(self.d.measure_text(p, scale) for p in parts if p)
+        return int(w + self.colon_w(scale) * (len(parts) - 1))
+
+    def text_l(self, s, x, y, scale, pen, thickness=2):
+        """Left-aligned text (y is its vertical middle), with real colons."""
+        d = self.d
         d.set_thickness(thickness)
-        d.text(s, int(cx - d.measure_text(s, scale) // 2), int(y), scale=scale)
+        for i, part in enumerate(s.split(":")):
+            if i:
+                cw = self.colon_w(scale)
+                r = max(1.5, scale * 1.6 + thickness * 0.4)
+                d.set_pen(pen)
+                for dy in (-5.5 * scale, 5.5 * scale):
+                    self.dot(x + cw / 2, y + dy, r)
+                x += cw
+            if part:
+                d.set_pen(pen)
+                d.text(part, int(x), int(y), scale=scale)
+                x += d.measure_text(part, scale)
 
     def spaced(self, s, cx, y, scale, pen, gap, thickness=2, max_w=0):
         """Letter-spaced caps, centred; shrunk to fit max_w if given."""
@@ -823,19 +850,14 @@ class ClockApp:
             label = "Zz " + self.fmt_hm(t[3] * 60 + t[4]).split(" ")[0]
             pen = self.ACCENT
         self.bell(36, 36, 11, pen)
-        d = self.d
-        d.set_pen(pen)
-        d.set_thickness(2)
-        d.text(label, 58, 36, scale=0.6)
+        self.text_l(label, 58, 36, 0.6, pen)
 
     def draw_ring(self):
         d = self.d
         d.set_pen(self.SHEET)
         d.rectangle(0, RING_TOP, W, H - RING_TOP)
         self.bell(CX - 92, RING_TOP + 38, 14, self.ACCENT)
-        d.set_pen(self.INK)
-        d.set_thickness(2)
-        d.text(self.fmt_hm(self.settings["alarm"]), CX - 66, RING_TOP + 38, scale=0.85)
+        self.text_l(self.fmt_hm(self.settings["alarm"]), CX - 66, RING_TOP + 38, 0.85, self.INK)
         pressed = self.pressed[1] if self.pressed and self.pressed[0] == "ring" else None
         h = 74
         d.set_pen(self.INK if pressed == 0 else self.ACCENT)
