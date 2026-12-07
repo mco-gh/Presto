@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from pp import chime as C  # noqa: E402
 from pp import compat  # noqa: E402
-from pp.clock import ClockApp, STEP_Y, ALARM_Y, RING_BTN_Y, SNOOZE_S, parse_hm  # noqa: E402
+from pp.clock import ClockApp, STEP_Y, ALARM_Y, RING_BTN_Y, SNOOZE_S, TEST_X, parse_hm  # noqa: E402
 from pp.tz import Zone, utc_mktime  # noqa: E402
 from test_clock import Presto  # noqa: E402
 
@@ -35,20 +35,37 @@ class ChimeTests(unittest.TestCase):
                 break
         return b, c
 
-    def test_starts_barely_audible_and_stays_gentle(self):
+    def test_starts_soft_and_builds_to_full(self):
         b, _ = self.play(20 * 60 * 1000, step=20)
         duties = [d for f, d in b.tones if f]
         first = [d for f, d in b.tones[:60] if f]
         self.assertLessEqual(max(first), C.QUIET_DUTY + 1e-9)
-        self.assertLessEqual(max(duties), C.LOUD_DUTY + 1e-9)
-        self.assertLess(C.LOUD_DUTY, 0.5)          # never the piezo's full volume
+        # soft, but enough to move the piezo (0.6% was silent on the device)
+        self.assertGreaterEqual(max(first), 0.1)
+        self.assertAlmostEqual(max(duties), C.LOUD_DUTY, places=2)
+        self.assertLessEqual(C.LOUD_DUTY, 0.5)     # 50% is the most a duty cycle gives
 
     def test_notes_fade_rather_than_cut_off(self):
         peaks = [C.note_duty(1.0, t) for t in range(0, C.NOTE_MS, 10)]
         top = peaks.index(max(peaks))
         self.assertLess(top, 5)                   # a quick rise...
         self.assertTrue(all(a >= b for a, b in zip(peaks[top:], peaks[top + 1:])))   # ...then fading
-        self.assertLess(peaks[-1], 0.01)
+        self.assertLess(peaks[-1], 0.05)
+
+    def test_preview_plays_three_phrases_then_stops(self):
+        b = Buzzer()
+        c = C.Chime(b)
+        c.preview(0)
+        t = 0
+        while c.update(t):
+            t += 10
+        self.assertFalse(b.on)
+        peaks = []
+        for f, d in b.tones:
+            if f == C.PHRASE[0] and d > 0:
+                peaks.append(d)
+        self.assertAlmostEqual(max(peaks), C.LOUD_DUTY, places=2)
+        self.assertLess(t, 3 * (C.PHRASE_MS + C.PREVIEW_GAP_MS) + 100)
 
     def test_phrases_get_closer_together(self):
         c = C.Chime(None)
@@ -139,6 +156,18 @@ class AlarmTests(unittest.TestCase):
         self.assertEqual(self.app.settings["alarm"], 23 * 60 + 5)
         self.tap(120, ALARM_Y)                        # the switch
         self.assertFalse(self.app.settings["alarm_on"])
+
+    def test_test_button_plays_and_stops(self):
+        self.tap(240, 100)                            # open the sheet
+        self.tap(TEST_X + 20, ALARM_Y)
+        self.assertTrue(self.app.chime.playing)
+        compat.sleep_ms(60)                           # past the note's 30 ms fade-in
+        self.app.step()
+        self.assertTrue(self.buzzer.on)
+        self.tap(TEST_X + 20, ALARM_Y)                # tap again: stop
+        self.assertFalse(self.app.chime.playing)
+        self.assertFalse(self.buzzer.on)
+        self.assertFalse(self.app.ringing)
 
     def test_holding_a_step_button_repeats(self):
         self.tap(240, 100)

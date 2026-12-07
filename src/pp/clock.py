@@ -49,6 +49,7 @@ SLIDER_Y = 364
 SLIDER_X0, SLIDER_X1 = 96, 384
 SEG_Y = 430
 STEP_X0, STEP_W, STEP_GAP = 24, 102, 8
+TEST_X, TEST_W = 176, 84    # the Test button, next to the alarm switch
 REPEAT_FIRST_MS = 450       # hold a step button: it repeats after this...
 REPEAT_MS = 110             # ...this often
 SNOOZE_S = 9 * 60
@@ -346,6 +347,8 @@ class ClockApp:
                 self.sunrise(now)
             else:
                 self.end_ring(snooze=False)      # gave up after a while
+        elif self.chime.playing and not self.chime.update(now):
+            self.dirty_panel = True              # the Test preview ended
 
         # The once-a-second full redraw waits while a finger is down, so a
         # drag on the slider or gauge only ever pays for its own small area.
@@ -438,8 +441,10 @@ class ClockApp:
 
     @staticmethod
     def segment_at(x, y):
-        if abs(y - ALARM_Y) <= 26 and x < 300:
+        if abs(y - ALARM_Y) <= 26 and x < 168:
             return ("alarm", 0)
+        if abs(y - ALARM_Y) <= 26 and TEST_X <= x < TEST_X + TEST_W + 8:
+            return ("test", 0)
         if abs(y - STEP_Y) <= 26 and STEP_X0 <= x < W - STEP_X0:
             return ("step", min(3, (x - STEP_X0) // (STEP_W + STEP_GAP)))
         if abs(y - SEG_Y) > 28:
@@ -467,6 +472,11 @@ class ClockApp:
             self.alarm_changed()
         elif seg and seg[0] == "step":
             pass                         # already stepped when pressed
+        elif seg and seg[0] == "test":
+            if self.chime.playing:
+                self.chime.stop()
+            else:
+                self.chime.preview(now)  # hear it now: start, middle and end loudness
         elif seg and seg[0] == "face":
             if ("analog", "digital")[seg[1]] != self.settings["face"]:
                 self.toggle_face()
@@ -889,8 +899,13 @@ class ClockApp:
         pressed = self.pressed[0] if self.pressed else None
         self.bell(52, ALARM_Y, 12, self.INK if on else self.DIM)
         self.switch(84, ALARM_Y, on, pressed == "alarm")
-        self.text_c(self.fmt_hm(self.settings["alarm"]), 330, ALARM_Y, 1.0,
-                    self.INK if on else self.TICK, 3)
+        playing = self.chime.playing
+        d.set_pen(self.ACCENT if (playing or pressed == "test") else self.TRACK)
+        d.rectangle(TEST_X, ALARM_Y - 22, TEST_W, 44)
+        self.text_c("Stop" if playing else "Test", TEST_X + TEST_W // 2, ALARM_Y, 0.6,
+                    self.DARK if (playing or pressed == "test") else self.INK)
+        self.text_c(self.fmt_hm(self.settings["alarm"]), 364, ALARM_Y, 1.0,
+                    self.INK if on else self.TICK, 3, 176)
         for i, label in enumerate(("Hr -", "Hr +", "Min -", "Min +")):
             x = STEP_X0 + i * (STEP_W + STEP_GAP)
             lit = self.pressed == ("step", i)

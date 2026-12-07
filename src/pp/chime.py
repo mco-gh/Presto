@@ -2,13 +2,14 @@
 #
 # A piezo can only play one square-wave note at a time, so "gentle" comes from
 # how it's played:
-#   - soft notes: a low duty cycle makes the piezo much quieter than the usual
+#   - soft notes: a shorter duty cycle makes the piezo quieter than the usual
 #     50%, and each note fades away (duty steps down) like a struck chime
-#     rather than switching off abruptly
+#     rather than switching off abruptly. (Too short and the piezo doesn't
+#     move at all: a first version started at 0.6% and was silent.)
 #   - a calm phrase: three notes rising through a major chord, then silence
-#   - a slow start: the first phrases are barely audible and far apart; over
-#     the first few minutes they get a little louder and come a little sooner,
-#     up to a cap that's still well under the piezo's full volume
+#   - a slow start: the first phrases are soft and far apart; over the first
+#     few minutes they get louder and come sooner, up to the buzzer's full
+#     volume (a soft chime nobody hears is no alarm)
 #
 # update(now) is called from the clock's main loop and never blocks, so the
 # screen stays responsive (tap to snooze) while it plays.
@@ -21,9 +22,11 @@ NOTE_MS = 420               # each note rings this long, fading
 NOTE_GAP_MS = 90
 PHRASE_MS = len(PHRASE) * (NOTE_MS + NOTE_GAP_MS)
 
-QUIET_DUTY = 0.006          # the first phrases: barely there
-LOUD_DUTY = 0.12            # the cap after RAMP_MS (50% would be full volume)
-RAMP_MS = 4 * 60 * 1000     # quiet -> cap over four minutes
+QUIET_DUTY = 0.12           # the first phrases: soft but clearly there
+LOUD_DUTY = 0.5             # after RAMP_MS: the buzzer's full volume
+RAMP_MS = 3 * 60 * 1000     # soft -> full over three minutes
+PREVIEW = (QUIET_DUTY, (QUIET_DUTY + LOUD_DUTY) / 2, LOUD_DUTY)   # Test: start, middle, end
+PREVIEW_GAP_MS = 700
 GAP_FIRST_MS = 14000        # silence between phrases, at first...
 GAP_LAST_MS = 5000          # ...and once fully ramped up
 GIVE_UP_MS = 15 * 60 * 1000 # stop on its own after this long
@@ -36,11 +39,10 @@ def level(elapsed_ms):
 
 
 def note_duty(peak, into_note_ms):
-    """A struck-chime envelope: a quick 30 ms rise, then a smooth fade."""
+    """A struck-chime envelope: a quick 30 ms rise, then a steady fade."""
     if into_note_ms < 30:
         return peak * into_note_ms / 30.0
-    f = 1.0 - (into_note_ms - 30) / float(NOTE_MS - 30)
-    return peak * f * f
+    return peak * (1.0 - (into_note_ms - 30) / float(NOTE_MS - 30))
 
 
 class Chime:
@@ -50,6 +52,7 @@ class Chime:
         self.phrase_at = 0          # when the current phrase began
         self.peak = 0.0
         self.tone = None            # last (freq, duty) sent, to skip repeats
+        self.preview_i = None       # which PREVIEW phrase, while testing
         self.silence()
 
     @property
@@ -60,9 +63,17 @@ class Chime:
         self.start = now
         self.phrase_at = now
         self.peak = QUIET_DUTY
+        self.preview_i = None
+
+    def preview(self, now):
+        """One phrase each at the alarm's first, middle and final loudness."""
+        self.begin(now)
+        self.preview_i = 0
+        self.peak = PREVIEW[0]
 
     def stop(self):
         self.start = None
+        self.preview_i = None
         self.silence()
 
     def silence(self):
@@ -86,6 +97,18 @@ class Chime:
         """Advance the sound. Returns False once it has given up."""
         if self.start is None:
             return False
+        if self.preview_i is not None:
+            into = ticks_diff(now, self.phrase_at)
+            if into >= PHRASE_MS + PREVIEW_GAP_MS:
+                self.preview_i += 1
+                if self.preview_i >= len(PREVIEW):
+                    self.stop()
+                    return False
+                self.phrase_at = now
+                self.peak = PREVIEW[self.preview_i]
+                into = 0
+            self._play(into)
+            return True
         elapsed = ticks_diff(now, self.start)
         if elapsed >= GIVE_UP_MS:
             self.stop()
@@ -96,12 +119,16 @@ class Chime:
             self.phrase_at = now
             self.peak = QUIET_DUTY + (LOUD_DUTY - QUIET_DUTY) * level(elapsed)
             into = 0
+        self._play(into)
+        return True
+
+    def _play(self, into):
+        """The sound `into` ms into the current phrase."""
         if into >= PHRASE_MS:
             self.silence()
-            return True
+            return
         i, into_note = divmod(into, NOTE_MS + NOTE_GAP_MS)
         if into_note >= NOTE_MS:
             self.silence()
         else:
             self._set(PHRASE[i], note_duty(self.peak, into_note))
-        return True

@@ -14,7 +14,8 @@ presto = Presto(ambient_light=False, full_res=True, layers=2)
 try:
     from presto import Buzzer
     buzzer = Buzzer(43)         # the Presto's piezo
-except ImportError:             # older firmware: no Buzzer class, so a silent alarm
+except Exception as e:          # older firmware: no Buzzer class, so a silent alarm
+    print("no buzzer:", e)
     buzzer = None
 for i in range(7):
     presto.set_led_rgb(i, 0, 0, 0)
