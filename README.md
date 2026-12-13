@@ -94,6 +94,14 @@ python3 tools/setup_clock.py
 
 To change networks later, run either setup script with the new `WIFI_SSID`/`WIFI_PASSWORD` and redeploy; both apps pick it up.
 
+To move just one Presto to another network (say, one you're giving to a friend), plug it in and run:
+
+```bash
+WIFI_SSID="Their network" WIFI_PASSWORD="..." tools/set_wifi.sh
+```
+
+That changes only the `secrets.py` on that Presto, not the one on your computer, and restarts it. A Presto joins one network at a time, so this replaces the old one; redeploying puts yours back. If it can't reach the Presto, press the Presto's RESET button while it's trying.
+
 It starts with your computer's time zone (the clock then keeps track of where it is; see [Follows you](#clock)) and 12/24-hour setting. To pick others, set `PRESTO_TIMEZONE` (e.g. `America/New_York`) or `PRESTO_CLOCK_24H=1` first. `PRESTO_CLOCK_FACE=digital` and `PRESTO_CLOCK_BRIGHTNESS=40` (percent) set how it looks when it powers on, and `PRESTO_CLOCK_ALARM=6:45` (24-hour; `off` to clear it) sets an alarm that survives restarts. With a microSD card, settings saved on the card win over these; to go back to the setup values, delete `clock_settings.json` from the card. `PRESTO_CLOCK_TZ_AUTO=0` keeps the time zone fixed instead of following the Presto's location. It adds to `src/secrets.py` without touching any Spotify settings already there, and refreshes `src/zones.txt`, the time-zone rules.
 
 ### 3. Copy it to the Presto
